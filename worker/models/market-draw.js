@@ -47,13 +47,16 @@ function extractDrawFeatures(features) {
     impliedDrawProb = 1 / features.draw_odds;
   }
 
-  // 3. H2H draw rate (if we have enough meetings)
+  // 3. H2H draw rate (if we have enough meetings).
+  //    ensemble.ts emits camelCase (h2hDrawRate / h2hMeetings); the snake_case
+  //    variants are accepted for backwards compatibility with other callers.
+  const h2hDrawRaw = features.h2hDrawRate ?? features.h2h_draw_rate;
+  const h2hMeetings = features.h2hMeetings ?? features.h2h_meetings;
   let h2hDrawRate = null;
-  if (features.h2h_draw_rate !== undefined) {
-    h2hDrawRate = features.h2h_draw_rate;
-  } else if (features.h2h_meetings >= 3) {
-    // Estimate from H2H data if available
-    h2hDrawRate = features.h2h_draw_rate || null;
+  if (h2hDrawRaw !== undefined && h2hDrawRaw !== null) {
+    h2hDrawRate = h2hDrawRaw;
+  } else if (h2hMeetings >= 3) {
+    h2hDrawRate = null;
   }
 
   // 4. League draw rate

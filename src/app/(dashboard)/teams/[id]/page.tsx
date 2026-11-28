@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { FavouriteButton } from "@/components/favourites/FavouriteButton";
+import { TeamLogo } from "@/components/TeamLogo";
 import { normalizeTeamName } from "@/lib/football/team-normalizer";
 import type { FormResult } from "@/lib/football/standings";
 
@@ -329,10 +330,7 @@ export default function TeamDetailPage() {
         breadcrumbs={[{ label: "Teams", href: "/teams" }, { label: team.canonical_name }]}
         action={
           <div className="flex items-center gap-[10px]">
-            {team.logo && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={team.logo} alt={team.canonical_name} className="w-[44px] h-[44px] object-contain" />
-            )}
+            <TeamLogo logoUrl={team.logo} name={team.canonical_name} size={44} />
             <FavouriteButton entityType="team" entityId={team.id} entityName={team.canonical_name} />
           </div>
         }

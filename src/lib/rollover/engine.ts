@@ -45,6 +45,12 @@ export interface RolloverCandidate {
   selection: string;
   /** Calibrated model probability, 0..1. */
   modelProbability: number;
+  /**
+   * Optional pre-calibration model probability, preserved for display
+   * when an upstream layer (e.g. ticket-of-day) replaces
+   * modelProbability with a calibrated value.
+   */
+  rawModelProbability?: number | null;
   /** Best available decimal odds (> 1). */
   odds: number;
   bookmaker?: string | null;
@@ -66,6 +72,8 @@ export interface QualifiedLeg {
   market: string;
   selection: string;
   modelProbability: number;
+  /** Pre-calibration probability when the candidate carried one. */
+  rawModelProbability?: number | null;
   odds: number;
   bookmaker?: string | null;
   sourceId?: string | null;
@@ -517,6 +525,7 @@ export function qualifyCandidates(
       market: canonicalMarket(cand.market),
       selection: (cand.selection || "").toLowerCase(),
       modelProbability: cand.modelProbability,
+      rawModelProbability: cand.rawModelProbability ?? null,
       odds: cand.odds,
       bookmaker: cand.bookmaker ?? null,
       sourceId: cand.sourceId ?? null,

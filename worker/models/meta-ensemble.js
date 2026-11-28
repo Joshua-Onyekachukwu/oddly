@@ -204,6 +204,14 @@ function predictMatch(features, storeData = {}) {
 
   const initialOutputs = {
     oneXtwo: result1x2,
+    // The dedicated draw model's output must be visible to the cross-model
+    // layer — cross-model-signals.computeSignals() reads modelOutputs.draw
+    // (drawProb + features.lowScoringSignal/tightMatchSignal). Omitting it
+    // silently disabled every fromDraw refinement (DC, BTTS, goals).
+    draw: {
+      drawProb: drawResult.drawProb,
+      features: drawResult.features,
+    },
     goals: resultGoals,
     btts: resultBtts,
     dc: resultDc,

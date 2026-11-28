@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { PageHeader, FilterBar, EmptyState } from "@/components/ui";
+import { LeagueLogo } from "@/components/LeagueLogo";
 
 interface League {
   id: string;
@@ -153,20 +154,16 @@ export default function CompetitionsPage() {
                 className="group bg-white rounded-[14px] border border-gray-100 p-[16px] hover:border-[#1B2A4A]/30 hover:shadow-[0_4px_16px_rgba(0,0,0,0.06)] transition-all duration-200"
               >
                 <div className="flex items-start gap-[12px]">
-                  <div className="w-[44px] h-[44px] rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center overflow-hidden flex-none">
-                    {league.logo ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={league.logo} alt="" className="w-full h-full object-contain" />
-                    ) : (
-                      <i className="ri-football-line text-[20px] text-gray-300" />
-                    )}
-                  </div>
+                  <LeagueLogo name={league.name} logoUrl={league.logo} size={44} />
                   <div className="flex-1 min-w-0">
                     <h3 className="text-[14px] font-semibold text-[#0A0F1C] truncate group-hover:text-[#1B2A4A] transition-colors">
                       {league.name}
                     </h3>
                     <div className="flex items-center gap-[4px] text-[11px] text-gray-400 mt-[2px]">
-                      {league.country_flag && <span>{league.country_flag}</span>}
+                      {league.country_flag && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={league.country_flag} alt="" className="w-[14px] h-[10px] object-cover rounded-[2px] flex-none" />
+                      )}
                       <span className="truncate">{league.country || "—"}</span>
                     </div>
                   </div>

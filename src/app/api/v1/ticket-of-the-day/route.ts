@@ -73,7 +73,10 @@ interface DailyTicketLeg {
   kickoffTime?: string;
   market: string;
   selection: string;
+  /** CALIBRATED model probability (the value the engine gated on). */
   modelProbability: number;
+  /** Pre-calibration model probability, when calibration ran. */
+  rawModelProbability?: number | null;
   odds: number;
   bookmaker?: string | null;
   predictionId?: string | null;
@@ -244,6 +247,7 @@ export async function GET(request: NextRequest) {
               market: l.market,
               selection: l.selection,
               modelProbability: l.modelProbability,
+              rawModelProbability: l.rawModelProbability ?? null,
               odds: l.odds,
               bookmaker: l.bookmaker ?? null,
               predictionId: l.sourceId ?? null,

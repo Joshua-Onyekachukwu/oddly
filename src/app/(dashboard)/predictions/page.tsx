@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { EmptyState } from "@/components/ui";
 import { BettingTooltip, getMarketLabel, getSelectionLabel, getAbbrevLabel } from "@/components/ui/BettingTooltip";
 import TicketOfTheDayCard from "@/components/tickets/TicketOfTheDayCard";
+import QualifiedPicksCard from "@/components/predictions/QualifiedPicksCard";
 
 interface GoldenPick {
   fixture_id: string;
@@ -194,6 +195,9 @@ export default function PredictionsPage() {
 
       {/* Daily high-confidence accumulator (ticket-of-the-day API) */}
       <TicketOfTheDayCard />
+
+      {/* Research-validated qualified prediction tiers (qualified-picks API) */}
+      <QualifiedPicksCard />
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-[10px] mb-[20px]">

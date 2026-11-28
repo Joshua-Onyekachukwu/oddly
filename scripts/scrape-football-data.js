@@ -158,26 +158,313 @@ function parseDate(dateStr) {
   return dateStr;
 }
 
-async function ensureTeam(name, leagueId) {
-  if (!name || name.length < 2) return null;
-  
-  // Check if team exists
-  const { data: existing } = await sb.from("teams")
-    .select("id")
-    .ilike("name", name)
-    .limit(1)
-    .maybeSingle();
-  
-  if (existing) return existing.id;
-  
-  // Create team
-  const { data: created } = await sb.from("teams").insert({
-    name: name.trim(),
-    league_id: leagueId,
-    country: "",
-  }).select("id").maybeSingle();
-  
-  return created?.id || null;
+// football-data.co.uk team names -> our canonical_name values.
+// Applied before normalization; extend as new leagues are added.
+const TEAM_ALIASES = {
+  "spurs": "Tottenham",
+  "nott'm forest": "nottingham forest",
+  "nottm forest": "nottingham forest",
+  "west ham": "West Ham United",
+  "brighton": "Brighton & Hove Albion",
+  "leeds": "leeds united",
+  "sheff utd": "Sheffield United",
+  "sheffield utd": "Sheffield United",
+  "stoke": "Stoke City",
+  "swansea": "Swansea City",
+  "qpr": "Queens Park Rangers",
+  "west brom": "West Bromwich Albion",
+  "wolves": "Wolves",
+  "man city": "Man City",
+  "man united": "Man United",
+  "newcastle": "Newcastle",
+  "liverpool": "Liverpool",
+  "chelsea": "Chelsea",
+  "arsenal": "Arsenal",
+  "everton": "everton",
+  "aston villa": "Aston Villa",
+  "bournemouth": "bournemouth",
+  "brentford": "Brentford",
+  "crystal palace": "crystal palace",
+  "fulham": "Fulham",
+  "leicester": "Leicester",
+  "southampton": "Southampton",
+  "watford": "Watford",
+  "norwich": "Norwich",
+  "ipswich": "ipswich town",
+  "sunderland": "sunderland",
+  "burnley": "Burnley",
+  "coventry": "coventry city",
+  "hull": "hull city",
+  "middlesbrough": "Middlesbrough",
+  "blackburn": "Blackburn Rovers",
+  "bolton": "Bolton Wanderers",
+  "wigan": "Wigan Athletic",
+  "huddersfield": "Huddersfield Town",
+  "derby": "Derby County",
+  "birmingham": "Birmingham City",
+  "bristol city": "Bristol City",
+  "cardiff": "Cardiff City",
+  "preston": "Preston North End",
+  "sheffield wednesday": "Sheffield Wednesday",
+  "charlton": "Charlton Athletic",
+  "millwall": "Millwall",
+  "huddersfield town": "Huddersfield Town",
+  "reading": "Reading",
+  "wigan athletic": "Wigan Athletic",
+  "blackpool": "Blackpool",
+  "oldham": "Oldham Athletic",
+  "notts county": "Notts County",
+  "port vale": "Port Vale",
+  "rotherham": "Rotherham United",
+  "shrewsbury": "Shrewsbury Town",
+  "wycombe": "Wycombe Wanderers",
+  "forest green": "Forest Green Rovers",
+  "salford": "Salford City",
+  "cheltenham": "Cheltenham Town",
+  "grimsby": "Grimsby Town",
+  "newport": "Newport County",
+  "exeter": "Exeter City",
+  "bristol rovers": "Bristol Rovers",
+  "peterborough": "Peterborough United",
+  "cambridge": "Cambridge United",
+  "burton": "Burton Albion",
+  "lincoln": "Lincoln City",
+  "oxford": "Oxford United",
+  "cheltenham town": "Cheltenham Town",
+  "fleetwood": "Fleetwood Town",
+  "morecambe": "Morecambe",
+  "accrington": "Accrington Stanley",
+  "colchester": "Colchester United",
+  "crawley": "Crawley Town",
+  "gillingham": "Gillingham",
+  "northampton": "Northampton Town",
+  "portsmouth": "Portsmouth",
+  "barnsley": "Barnsley",
+  "bradford": "Bradford City",
+  "doncaster": "Doncaster Rovers",
+  "luton": "Luton Town",
+  "mk dons": "Milton Keynes Dons",
+  "milton keynes dons": "Milton Keynes Dons",
+  "plymouth": "Plymouth Argyle",
+  "swindon": "Swindon Town",
+  "walsall": "Walsall",
+  "yonk": "Yeovil Town",
+  "yeovil": "Yeovil Town",
+  "scunthorpe": "Scunthorpe United",
+  "crewe": "Crewe Alexandra",
+  // Germany (Bundesliga / 2.Bundesliga fd.co.uk names)
+  "bayern munich": "Bayern Munich",
+  "bayern München": "Bayern Munich",
+  "b m gladbach": "Borussia Monchengladbach",
+  "b gladbach": "Borussia Monchengladbach",
+  "dortmund": "Borussia Dortmund",
+  "b leverkusen": "Bayer Leverkusen",
+  "ein frankfurt": "Eintracht Frankfurt",
+  "f frankfurt": "Eintracht Frankfurt",
+  "hamburg": "Hamburger SV",
+  "mainz": "Mainz 05",
+  "m'gladbach": "Borussia Monchengladbach",
+  "stuttgart": "VfB Stuttgart",
+  "werder bremen": "Werder Bremen",
+  "wolfsburg": "VfL Wolfsburg",
+  "heidenheim": "FC Heidenheim",
+  "hoffenheim": "TSG Hoffenheim",
+  "augsburg": "FC Augsburg",
+  "union berlin": "Union Berlin",
+  "bochum": "VfL Bochum",
+  "darmstadt": "SV Darmstadt 98",
+  "st pauli": "FC St. Pauli",
+  "holstein kiel": "Holstein Kiel",
+  "hertha": "Hertha Berlin",
+  "schalke": "FC Schalke 04",
+  "hannover": "Hannover 96",
+  "nurnberg": "FC Nurnberg",
+  "karlsruhe": "Karlsruher SC",
+  "paderborn": "SC Paderborn",
+  "greuther furth": "Greuther Furth",
+  "fortuna dusseldorf": "Fortuna Dusseldorf",
+  "hamburger sv": "Hamburger SV",
+  "hsv": "Hamburger SV",
+  "vfl osnabruck": "VfL Osnabruck",
+  "eintracht braunschweig": "Eintracht Braunschweig",
+  "preussen munster": "Preussen Munster",
+  "dynamo dresden": "Dynamo Dresden",
+  "magdeburg": "1. FC Magdeburg",
+  "hansa rostock": "Hansa Rostock",
+  "hertha bsc": "Hertha Berlin",
+  "fortuna koln": "Fortuna Koln",
+  "sankt pauli": "FC St. Pauli",
+  "vfl bochum": "VfL Bochum",
+  "sv sandhausen": "SV Sandhausen",
+  "darmstadt 98": "SV Darmstadt 98",
+  "eintracht frankfurt": "Eintracht Frankfurt",
+  "tsg hoffenheim": "TSG Hoffenheim",
+  "fc augsburg": "FC Augsburg",
+  "borussia monchengladbach": "Borussia Monchengladbach",
+  "bayer leverkusen": "Bayer Leverkusen",
+  "borussia dortmund": "Borussia Dortmund",
+  "fc bayern munchen": "Bayern Munich",
+  "vfb stuttgart": "VfB Stuttgart",
+  "sc freiburg": "SC Freiburg",
+  "vfl wolfsburg": "VfL Wolfsburg",
+  "tsg 1899 hoffenheim": "TSG Hoffenheim",
+  // Spain
+  "athletic bilbao": "Athletic Club",
+  "ath bilbao": "Athletic Club",
+  "atletico madrid": "Atletico Madrid",
+  "ath madrid": "Atletico Madrid",
+  "real madrid": "Real Madrid",
+  "barcelona": "Barcelona",
+  "betis": "Real Betis",
+  "celta vigo": "Celta Vigo",
+  "celta": "Celta Vigo",
+  "espanyol": "Espanyol",
+  "getafe": "Getafe",
+  "girona": "Girona",
+  "mallorca": "Mallorca",
+  "osasuna": "Osasuna",
+  "rayo vallecano": "Rayo Vallecano",
+  "real sociedad": "Real Sociedad",
+  "sevilla": "Sevilla",
+  "valencia": "Valencia",
+  "villarreal": "Villarreal",
+  "alaves": "Alaves",
+  "alavés": "Alaves",
+  "cadiz": "Cadiz",
+  "almeria": "Almeria",
+  "las palmas": "Las Palmas",
+  "granada": "Granada",
+  "valladolid": "Valladolid",
+  "leganes": "Leganes",
+  "racing santander": "Racing Santander",
+  "real zaragoza": "Real Zaragoza",
+  "sporting gijon": "Sporting Gijon",
+  "oviedo": "Real Oviedo",
+  "eibar": "SD Eibar",
+  "elche": "Elche CF",
+  "malaga": "Malaga",
+  "cordoba": "Cordoba",
+  "deportivo": "Deportivo La Coruna",
+  "deportivo la coruna": "Deportivo La Coruna",
+  "huesca": "SD Huesca",
+  "numancia": "CD Numancia",
+  "burgos": "Burgos CF",
+  "mirandes": "Mirandes",
+  "salamanca": "UD Salamanca",
+  "tenerife": "CD Tenerife",
+  "pontevedra": "Pontevedra CF",
+  "albacete": "Albacete Balompie",
+  "girona fc": "Girona",
+  // Italy
+  "inter": "Inter",
+  "inter milan": "Inter",
+  "internazionale": "Inter",
+  "milan": "AC Milan",
+  "ac milan": "AC Milan",
+  "juventus": "Juventus",
+  "napoli": "Napoli",
+  "roma": "Roma",
+  "lazio": "Lazio",
+  "atalanta": "Atalanta",
+  "fiorentina": "Fiorentina",
+  "torino": "Torino",
+  "bologna": "Bologna",
+  "udinese": "Udinese",
+  "genoa": "Genoa",
+  "cagliari": "Cagliari",
+  "sassuolo": "Sassuolo",
+  "empoli": "Empoli",
+  "lecce": "Lecce",
+  "verona": "Hellas Verona",
+  "hellas verona": "Hellas Verona",
+  "monza": "Monza",
+  "frosinone": "Frosinone",
+  "spezia": "Spezia",
+  "venezia": "Venezia",
+  "salernitana": "Salernitana",
+  "cremonese": "Cremonese",
+  "torino fc": "Torino",
+  "parma": "Parma",
+  "como": "Como",
+  "brescia": "Brescia",
+  "pisa": "Pisa",
+  "modena": "Modena",
+  "reggiana": "Reggiana",
+  "suces": "Carrarese",
+  "crotone": "Crotone",
+  "benevento": "Benevento",
+  "frosinone calcio": "Frosinone",
+  // France
+  "paris sg": "Paris Saint-Germain",
+  "psg": "Paris Saint-Germain",
+  "paris saint-germain": "Paris Saint-Germain",
+  "lyon": "Olympique Lyonnais",
+  "ol lyon": "Olympique Lyonnais",
+  "olympique lyon": "Olympique Lyonnais",
+  "olympique lyonnais": "Olympique Lyonnais",
+  "marseille": "Olympique Marseille",
+  "om": "Olympique Marseille",
+  "olympique marseille": "Olympique Marseille",
+  "monaco": "AS Monaco",
+  "as monaco": "AS Monaco",
+  "lille": "Lille",
+  "nantes": "Nantes",
+  "nice": "Nice",
+  "rennes": "Rennes",
+  "strasbourg": "Strasbourg",
+  "toulouse": "Toulouse",
+  "reims": "Reims",
+  "montpellier": "Montpellier",
+  "brest": "Stade Brestois 29",
+  "stade brestois": "Stade Brestois 29",
+  "lens": "Lens",
+  "auxerre": "Auxerre",
+  "angers": "Angers",
+  "metz": "Metz",
+  "le havre": "Le Havre",
+  "clermont": "Clermont Foot 63",
+  "lorient": "Lorient",
+  "saint-etienne": "Saint-Etienne",
+  "st etienne": "Saint-Etienne",
+  "paris fc": "Paris FC",
+  "guingamp": "Guingamp",
+  "ajaccio": "Ajaccio",
+  "nimes": "Nimes",
+  "caen": "Caen",
+  "dijon": "Dijon",
+  "pau": "Pau FC",
+  "sochaux": "Sochaux",
+  "boulogne": "Boulogne",
+  "sedan": "Sedan",
+  "amiens": "Amiens",
+  "rouen": "Rouen",
+  "metz fc": "Metz",
+  "laval": "Laval",
+  "annecy": "Annecy",
+  "red star": "Red Star",
+};
+
+function normalizeTeamName(name) {
+  let n = (name || "").toLowerCase().trim();
+  n = TEAM_ALIASES[n] ? TEAM_ALIASES[n] : n;
+  n = n.toLowerCase();
+  n = n.replace(/['’.&]/g, " ").replace(/-/g, " ");
+  n = n.replace(/\b(fc|cf|sc|ac|as|ss|cd|ud|rcd|rc|ogc|tsg|vfb|vfl|sv|afc|fk|sk|bk|if|ff|us|ssc|fsv|bsc|tsv|fsv|tsg)\b/g, " ");
+  n = n.replace(/\b(sa|de|di|del|la|le|el|los|las|the)\b/g, " ");
+  n = n.replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  return n;
+}
+
+// teamsMap: Map<"leagueId|normName", teamId> plus a global norm->id fallback.
+let TEAMS_BY_LEAGUE = new Map();
+let TEAMS_GLOBAL = new Map();
+
+function lookupTeam(name, leagueId) {
+  const norm = normalizeTeamName(name);
+  if (!norm) return null;
+  const key = `${leagueId}|${norm}`;
+  if (TEAMS_BY_LEAGUE.has(key)) return TEAMS_BY_LEAGUE.get(key);
+  return TEAMS_GLOBAL.get(norm) || null;
 }
 
 async function getOrCreateLeague(name, country) {
@@ -199,10 +486,29 @@ async function getOrCreateLeague(name, country) {
   return created?.id || null;
 }
 
-async function storeMatches(rows, leagueId, leagueName) {
+// fixtureMap: Map<"homeTeamId|awayTeamId|YYYY-MM-DD", fixtureId> — preloaded
+// per league so we never do per-row fixture lookups (PostgREST 1000-row cap
+// and per-row latency make that path unusable at 27k+ rows).
+// createMissing: when false (default), rows with no matching fixture are
+// skipped — prevents duplicate-fixture pollution from name mismatches.
+async function storeMatches(rows, leagueId, leagueName, fixtureMap, createMissing) {
   let stored = 0;
   let skipped = 0;
   let oddsStored = 0;
+  let statsStored = 0;
+  const statsRows = [];
+  const fixtureKey = (h, a, d) => `${h}|${a}|${d}`;
+
+  const flushStats = async () => {
+    for (let i = 0; i < statsRows.length; i += 200) {
+      const chunk = statsRows.slice(i, i + 200);
+      try {
+        const { error } = await sb.from("match_stats").upsert(chunk, { onConflict: "fixture_id" });
+        if (!error) statsStored += chunk.length;
+      } catch (e) { /* table might not exist */ }
+    }
+    statsRows.length = 0;
+  };
   
   for (const row of rows) {
     const homeTeam = row.HomeTeam;
@@ -238,40 +544,15 @@ async function storeMatches(rows, leagueId, leagueName) {
     const awayRed = row.AR ? parseInt(row.AR) : null;
     
     // Ensure teams exist
-    const homeTeamId = await ensureTeam(homeTeam, leagueId);
-    const awayTeamId = await ensureTeam(awayTeam, leagueId);
+    const homeTeamId = lookupTeam(homeTeam, leagueId);
+    const awayTeamId = lookupTeam(awayTeam, leagueId);
     if (!homeTeamId || !awayTeamId) { skipped++; continue; }
     
-    // Check if match already exists (by teams + date)
-    const { data: existing } = await sb.from("fixtures")
-      .select("id")
-      .eq("home_team_id", homeTeamId)
-      .eq("away_team_id", awayTeamId)
-      .eq("kickoff_time::date", kickoff)
-      .limit(1)
-      .maybeSingle();
-    
-    if (existing) { skipped++; continue; }
-    
-    // Insert match
-    const { data: fixture } = await sb.from("fixtures").insert({
-      home_team_id: homeTeamId,
-      away_team_id: awayTeamId,
-      league_id: leagueId,
-      kickoff_time: kickoffFull,
-      status: homeGoals !== null ? "finished" : "scheduled",
-      home_score: homeGoals,
-      away_score: awayGoals,
-      // Store referee and match stats in a metadata column if available
-    }).select("id").maybeSingle();
-    
-    if (!fixture) { skipped++; continue; }
-    stored++;
-    
-    // Store match stats
-    const matchStats = {
-      fixture_id: fixture.id,
-      referee,
+    // Match stats — populated for BOTH new and existing fixtures so the
+    // football-data.co.uk backfill can fill corners/cards/HT/shots/referee.
+    const buildStats = (fixtureId) => ({
+      fixture_id: fixtureId,
+      referee_name: referee,
       home_shots: homeShots,
       away_shots: awayShots,
       home_shots_on_target: homeShotsOnTarget,
@@ -288,13 +569,38 @@ async function storeMatches(rows, leagueId, leagueName) {
       ht_away_goals: htAwayGoals,
       ht_result: htResult,
       ft_result: ftResult,
-    };
-    
-    try {
-      await sb.from("match_stats").upsert(matchStats, { onConflict: "fixture_id" });
-    } catch (e) {
-      // Table might not exist yet — continue storing fixtures and odds
+    });
+
+    const existingId = fixtureMap.get(fixtureKey(homeTeamId, awayTeamId, kickoff));
+
+    if (existingId) {
+      // Fixture exists — backfill match_stats only (odds skipped: historical
+      // closing odds would flood odds_snapshots; revisit if needed).
+      statsRows.push(buildStats(existingId));
+      skipped++;
+      continue;
     }
+
+    if (!createMissing) { skipped++; continue; }
+
+    // Insert match
+    const { data: fixture } = await sb.from("fixtures").insert({
+      home_team_id: homeTeamId,
+      away_team_id: awayTeamId,
+      league_id: leagueId,
+      kickoff_time: kickoffFull,
+      status: homeGoals !== null ? "finished" : "scheduled",
+      home_score: homeGoals,
+      away_score: awayGoals,
+      // Store referee and match stats in a metadata column if available
+    }).select("id").maybeSingle();
+    
+    if (!fixture) { skipped++; continue; }
+    stored++;
+    fixtureMap.set(fixtureKey(homeTeamId, awayTeamId, kickoff), fixture.id);
+
+    // Store match stats
+    statsRows.push(buildStats(fixture.id));
     
     // Store odds
     const oddsData = [];
@@ -384,12 +690,11 @@ async function storeMatches(rows, leagueId, leagueName) {
       }
     }
     
-    if (stored % 100 === 0) {
-      console.log(`   Processed ${stored} matches...`);
-    }
+    if (statsRows.length >= 500) await flushStats();
   }
-  
-  return { stored, skipped, oddsStored };
+
+  await flushStats();
+  return { stored, skipped, oddsStored, statsStored };
 }
 
 async function main() {
@@ -409,7 +714,55 @@ async function main() {
   let totalStored = 0;
   let totalSkipped = 0;
   let totalOdds = 0;
+  let totalStats = 0;
   let totalErrors = 0;
+
+  // Load all teams once for in-memory name resolution (canonical_name,
+  // not `name` — the teams table schema uses canonical_name).
+  {
+    const { data: allTeams, error: teamsErr } = await sb
+      .from("teams")
+      .select("id, canonical_name, league_id");
+    if (teamsErr) {
+      console.log(`❌ Failed to load teams: ${teamsErr.message}`);
+      process.exit(1);
+    }
+    for (const t of allTeams || []) {
+      const norm = normalizeTeamName(t.canonical_name);
+      if (!norm) continue;
+      TEAMS_BY_LEAGUE.set(`${t.league_id}|${norm}`, t.id);
+      if (!TEAMS_GLOBAL.has(norm)) TEAMS_GLOBAL.set(norm, t.id);
+    }
+    console.log(`Loaded ${allTeams.length} teams for name resolution`);
+  }
+
+  // argv[4] === "--create-missing" enables inserting fixtures that don't
+  // already exist (default off — backfill mode never creates fixtures).
+  const createMissing = process.argv.includes("--create-missing");
+
+  // Load all fixtures for a league into a lookup map (paginated — PostgREST
+  // caps at 1000 rows per request).
+  async function loadFixtureMap(leagueId) {
+    const map = new Map();
+    let from = 0;
+    for (;;) {
+      const { data, error } = await sb
+        .from("fixtures")
+        .select("id, home_team_id, away_team_id, kickoff_time")
+        .eq("league_id", leagueId)
+        .range(from, from + 999);
+      if (error || !data || data.length === 0) break;
+      for (const f of data) {
+        const d = (f.kickoff_time || "").slice(0, 10);
+        if (!d) continue;
+        const key = `${f.home_team_id}|${f.away_team_id}|${d}`;
+        if (!map.has(key)) map.set(key, f.id);
+      }
+      if (data.length < 1000) break;
+      from += 1000;
+    }
+    return map;
+  }
   
   for (const code of targetLeagues) {
     const league = LEAGUE_MAP[code];
@@ -422,7 +775,14 @@ async function main() {
     
     // Get or create league
     const leagueId = await getOrCreateLeague(league.name, league.country);
-    
+    if (!leagueId) {
+      console.log(`   ⚠️  Could not resolve league "${league.name}" — skipping`);
+      continue;
+    }
+
+    const fixtureMap = await loadFixtureMap(leagueId);
+    console.log(`   ${fixtureMap.size} existing fixtures loaded`);
+
     const seasons = targetSeasons || league.seasons;
     
     for (const season of seasons) {
@@ -437,12 +797,13 @@ async function main() {
           continue;
         }
         
-        const result = await storeMatches(rows, leagueId, league.name);
+        const result = await storeMatches(rows, leagueId, league.name, fixtureMap, createMissing);
         totalStored += result.stored;
         totalSkipped += result.skipped;
         totalOdds += result.oddsStored;
+        totalStats += result.statsStored;
         
-        console.log(`   Season ${season}: ${rows.length} rows → ${result.stored} new, ${result.skipped} skipped, ${result.oddsStored} odds`);
+        console.log(`   Season ${season}: ${rows.length} rows → ${result.stored} new, ${result.statsStored} stats, ${result.skipped} skipped, ${result.oddsStored} odds`);
       } catch (e) {
         if (e.message.includes("HTTP 404")) {
           // Season not available — skip silently
@@ -460,6 +821,7 @@ async function main() {
   console.log("\n━".repeat(50));
   console.log("📊 Summary");
   console.log(`   Matches stored: ${totalStored}`);
+  console.log(`   Match stats stored: ${totalStats}`);
   console.log(`   Matches skipped: ${totalSkipped}`);
   console.log(`   Odds stored: ${totalOdds}`);
   console.log(`   Errors: ${totalErrors}`);

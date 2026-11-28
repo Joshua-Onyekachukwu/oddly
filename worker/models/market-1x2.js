@@ -118,10 +118,16 @@ function predict(features, weightConfig, crossSignals = {}) {
 
   const homeProb = sigmoid(z);
 
-  // Draw probability from Elo-derived estimate
-  const eloH = features.eloHome || 1500;
-  const eloA = features.eloAway || 1000;
-  const drawBase = 0.25 + (features.eloDiff === 0 ? 0.05 : -Math.abs(features.eloDiff) * 0.00005);
+  // Draw probability: real H2H draw rate (shrunk toward the 0.25 prior by
+  // meeting count — 4 pseudo-meetings) when the caller supplies it, else the
+  // flat league-agnostic 0.25 base. Was hardcoded 0.25 for every fixture.
+  const h2hMeetings = Number(features.h2hMeetings) || 0;
+  const h2hDrawRate = typeof features.h2hDrawRate === "number" ? features.h2hDrawRate : null;
+  const drawPrior =
+    h2hDrawRate != null && h2hMeetings >= 2
+      ? (h2hDrawRate * h2hMeetings + 0.25 * 4) / (h2hMeetings + 4)
+      : 0.25;
+  const drawBase = clamp(drawPrior + (features.eloDiff === 0 ? 0.05 : -Math.abs(features.eloDiff) * 0.00005));
   const drawProb = clamp(drawBase);
 
   // Away from residual

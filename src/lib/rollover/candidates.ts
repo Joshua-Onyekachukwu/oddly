@@ -70,9 +70,12 @@ function oddsKeyVariants(market: string, selection: string): string[] {
     away: ["away", "2"],
     yes: ["yes"],
     no: ["no"],
-    "1x": ["1x", "1_x"],
-    x2: ["x2", "x_2"],
-    "12": ["12", "1_2"],
+    "1x": ["1x", "1_x", "home_draw", "home_or_draw"],
+    x2: ["x2", "x_2", "draw_away", "draw_or_away"],
+    "12": ["12", "1_2", "home_away", "home_or_away"],
+    home_draw: ["home_draw", "home_or_draw", "1x", "1_x"],
+    draw_away: ["draw_away", "draw_or_away", "x2", "x_2"],
+    home_away: ["home_away", "home_or_away", "12", "1_2"],
   };
 
   for (const mk of markets) {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/providers/AuthProvider";
 import { useLiveFixture } from "@/hooks/useLiveScores";
 import { FavouriteButton } from "@/components/favourites/FavouriteButton";
+import { TeamLogo } from "@/components/TeamLogo";
 import type { MatchContext } from "@/lib/matches/match-context";
 
 interface Prediction {
@@ -248,17 +249,7 @@ export function MatchDetail({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-[16px] flex-1">
             <div className="flex items-center gap-[12px] flex-1">
-              {fixture.home_team_logo ? (
-                <div className="w-[44px] h-[44px] rounded-full bg-gray-50 flex items-center justify-center flex-none overflow-hidden">
-                  <img src={fixture.home_team_logo} alt="" className="w-[36px] h-[36px] object-contain" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-                </div>
-              ) : (
-                <div className="w-[44px] h-[44px] bg-[#1B2A4A]/5 rounded-full flex items-center justify-center flex-none">
-                  <span className="text-[16px] font-bold text-[#1B2A4A] font-display">
-                    {(fixture.home_team_name || "H").charAt(0)}
-                  </span>
-                </div>
-              )}
+              <TeamLogo logoUrl={fixture.home_team_logo} name={fixture.home_team_name || "H"} size={44} />
               <span className="text-[16px] md:text-[18px] font-semibold text-[#0A0F1C]">
                 {fixture.home_team_name || "Home"}
               </span>
@@ -296,17 +287,7 @@ export function MatchDetail({
               <span className="text-[16px] md:text-[18px] font-semibold text-[#0A0F1C] text-right">
                 {fixture.away_team_name || "Away"}
               </span>
-              {fixture.away_team_logo ? (
-                <div className="w-[44px] h-[44px] rounded-full bg-gray-50 flex items-center justify-center flex-none overflow-hidden">
-                  <img src={fixture.away_team_logo} alt="" className="w-[36px] h-[36px] object-contain" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-                </div>
-              ) : (
-                <div className="w-[44px] h-[44px] bg-[#1B2A4A]/5 rounded-full flex items-center justify-center flex-none">
-                  <span className="text-[16px] font-bold text-[#1B2A4A] font-display">
-                    {(fixture.away_team_name || "A").charAt(0)}
-                  </span>
-                </div>
-              )}
+              <TeamLogo logoUrl={fixture.away_team_logo} name={fixture.away_team_name || "A"} size={44} />
             </div>
           </div>
         </div>

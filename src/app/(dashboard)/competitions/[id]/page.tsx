@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { PageHeader, EmptyState } from "@/components/ui";
+import { TeamLogo } from "@/components/TeamLogo";
+import { LeagueLogo } from "@/components/LeagueLogo";
 import { computeStandings, hasStandingsCoverage, type StandingRow, type FormResult } from "@/lib/football/standings";
 
 interface League {
@@ -118,6 +120,7 @@ export default function CompetitionDetailPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [standings, setStandings] = useState<StandingRow[]>([]);
+  const [teamLogos, setTeamLogos] = useState<Record<string, string>>({});
   const [coverageOk, setCoverageOk] = useState(false);
   const [finishedCount, setFinishedCount] = useState(0);
   const [upcoming, setUpcoming] = useState<FixtureRow[]>([]);
@@ -179,6 +182,18 @@ export default function CompetitionDetailPage() {
       setFinishedCount(result.matchesCounted);
       setCoverageOk(hasStandingsCoverage(result));
       setStandings(result.rows);
+
+      // teamId -> logo map for standings crests
+      const logos: Record<string, string> = {};
+      for (const f of all) {
+        if (f.home_team_id && f.home_team?.logo && !logos[f.home_team_id]) {
+          logos[f.home_team_id] = f.home_team.logo;
+        }
+        if (f.away_team_id && f.away_team?.logo && !logos[f.away_team_id]) {
+          logos[f.away_team_id] = f.away_team.logo;
+        }
+      }
+      setTeamLogos(logos);
 
       const now = Date.now();
       const upcomingRows = all
@@ -270,10 +285,13 @@ export default function CompetitionDetailPage() {
         description={`${league.country || "—"}${league.is_active ? "" : " · inactive"}`}
         breadcrumbs={[{ label: "Competitions", href: "/competitions" }, { label: league.name }]}
         action={
-          league.logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={league.logo} alt={league.name} className="w-[44px] h-[44px] object-contain" />
-          ) : undefined
+          <div className="flex items-center gap-[10px]">
+            {league.country_flag && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={league.country_flag} alt={league.country || ""} className="w-[28px] h-[20px] object-cover rounded-[4px] border border-gray-100" />
+            )}
+            <LeagueLogo name={league.name} logoUrl={league.logo} size={44} />
+          </div>
         }
       />
 
@@ -306,7 +324,8 @@ export default function CompetitionDetailPage() {
                   <tr key={row.teamKey} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/60">
                     <td className="px-[16px] py-[8px] font-mono-data text-gray-400">{i + 1}</td>
                     <td className="py-[8px]">
-                      <Link href={`/teams/${row.teamId || ""}`} className="font-medium text-[#0A0F1C] hover:text-[#1B2A4A]">
+                      <Link href={`/teams/${row.teamId || ""}`} className="font-medium text-[#0A0F1C] hover:text-[#1B2A4A] inline-flex items-center gap-[8px]">
+                        <TeamLogo logoUrl={row.teamId ? teamLogos[row.teamId] : null} name={row.teamName} size={20} />
                         {row.teamName}
                       </Link>
                     </td>

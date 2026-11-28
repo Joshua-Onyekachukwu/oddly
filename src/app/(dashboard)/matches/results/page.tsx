@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { MatchDetailDrawer } from "@/components/matches/MatchDetailDrawer";
 import { ResponsiveGrid, FilterBar, SkeletonGrid } from "@/components/ui/DesignSystem";
 import { PageHeader } from "@/components/ui";
+import { TeamLogo } from "@/components/TeamLogo";
 
 type DateFilter = "today" | "week" | "month" | "all";
 
@@ -112,7 +113,7 @@ function ResultCard({ fixture, onClick }: { fixture: Fixture; onClick: () => voi
       <div className="px-[14px] py-[8px]">
         <div className="flex items-center gap-[10px]">
           <div className="flex items-center gap-[8px] flex-1 min-w-0">
-            <TeamLogo logo={fixture.home_team_logo} name={fixture.home_team_name || "H"} size={28} />
+            <TeamLogo logoUrl={fixture.home_team_logo} name={fixture.home_team_name || "H"} size={28} />
             <span className={`text-[13px] font-semibold truncate ${actualResult === "Home" ? "text-[#0A0F1C]" : "text-gray-500"}`}>
               {fixture.home_team_name || "Home"}
             </span>
@@ -126,7 +127,7 @@ function ResultCard({ fixture, onClick }: { fixture: Fixture; onClick: () => voi
             <span className={`text-[13px] font-semibold truncate text-right ${actualResult === "Away" ? "text-[#0A0F1C]" : "text-gray-500"}`}>
               {fixture.away_team_name || "Away"}
             </span>
-            <TeamLogo logo={fixture.away_team_logo} name={fixture.away_team_name || "A"} size={28} />
+            <TeamLogo logoUrl={fixture.away_team_logo} name={fixture.away_team_name || "A"} size={28} />
           </div>
         </div>
       </div>
@@ -160,21 +161,6 @@ function ResultCard({ fixture, onClick }: { fixture: Fixture; onClick: () => voi
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function TeamLogo({ logo, name, size = 28 }: { logo?: string | null; name: string; size?: number }) {
-  if (logo) {
-    return (
-      <div className="rounded-full bg-gray-50 flex items-center justify-center flex-none overflow-hidden border border-gray-100" style={{ width: size, height: size }}>
-        <img src={logo} alt={name} className="object-contain" style={{ width: size * 0.7, height: size * 0.7 }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
-      </div>
-    );
-  }
-  return (
-    <div className="bg-[#1B2A4A]/6 rounded-full flex items-center justify-center flex-none border border-gray-100" style={{ width: size, height: size }}>
-      <span className="font-bold text-[#1B2A4A] font-display" style={{ fontSize: size * 0.35 }}>{name.charAt(0)}</span>
     </div>
   );
 }

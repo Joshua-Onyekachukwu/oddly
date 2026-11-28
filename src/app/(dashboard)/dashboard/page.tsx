@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/providers/AuthProvider";
 import { PageHeader, Card, CardHeader, StatCard, Badge, EmptyState } from "@/components/ui";
+import { TeamLogo } from "@/components/TeamLogo";
 
 // ─── Types ───────────────────────────────────────────────────────────────
 
@@ -122,41 +123,6 @@ function greeting() {
 
 // ─── Components ──────────────────────────────────────────────────────────
 
-function TeamLogo({ logo, name, size = 36 }: { logo?: string | null; name: string; size?: number }) {
-  if (logo) {
-    return (
-      <div
-        className="rounded-full bg-gray-50 flex items-center justify-center flex-none overflow-hidden border border-gray-100"
-        style={{ width: size, height: size }}
-      >
-        <img
-          src={logo}
-          alt={name}
-          className="object-contain"
-          style={{ width: size * 0.7, height: size * 0.7 }}
-          onError={(e) => {
-            (e.target as HTMLImageElement).style.display = "none";
-            const parent = (e.target as HTMLImageElement).parentElement;
-            if (parent) {
-              parent.classList.add("bg-[#1B2A4A]/8");
-              parent.innerHTML = `<span style="font-size:${size * 0.35}px;font-weight:700;color:#1B2A4A;font-family:var(--font-display)">${name.charAt(0).toUpperCase()}</span>`;
-            }
-          }}
-        />
-      </div>
-    );
-  }
-  return (
-    <div
-      className="bg-[#1B2A4A]/8 rounded-full flex items-center justify-center flex-none border border-gray-100"
-      style={{ width: size, height: size }}
-    >
-      <span className="font-bold text-[#1B2A4A] font-display" style={{ fontSize: size * 0.35 }}>
-        {name.charAt(0).toUpperCase()}
-      </span>
-    </div>
-  );
-}
 
 function ConfidenceBar({ probability }: { probability: number }) {
   const pct = Math.round(probability * 100);
@@ -206,7 +172,7 @@ function ElitePickCard({ pick }: { pick: ElitePick }) {
       <div className="px-[16px] py-[8px]">
         <div className="flex items-center gap-[12px]">
           <div className="flex items-center gap-[10px] flex-1 min-w-0">
-            <TeamLogo logo={fixture.home_team_logo} name={fixture.home_team_name || "Home"} size={36} />
+            <TeamLogo logoUrl={fixture.home_team_logo} name={fixture.home_team_name || "Home"} size={36} />
             <span className="text-[14px] font-semibold text-[#0A0F1C] truncate">
               {fixture.home_team_name || "Home"}
             </span>
@@ -224,7 +190,7 @@ function ElitePickCard({ pick }: { pick: ElitePick }) {
             <span className="text-[14px] font-semibold text-[#0A0F1C] truncate text-right">
               {fixture.away_team_name || "Away"}
             </span>
-            <TeamLogo logo={fixture.away_team_logo} name={fixture.away_team_name || "Away"} size={36} />
+            <TeamLogo logoUrl={fixture.away_team_logo} name={fixture.away_team_name || "Away"} size={36} />
           </div>
         </div>
       </div>
@@ -630,7 +596,7 @@ export default function DashboardPage() {
                         className="flex items-center gap-[12px] px-[16px] py-[12px] hover:bg-gray-50 transition-colors"
                       >
                         <div className="flex items-center gap-[8px] flex-1 min-w-0">
-                          <TeamLogo logo={m.home_team_logo} name={m.home_team_name} size={28} />
+                          <TeamLogo logoUrl={m.home_team_logo} name={m.home_team_name} size={28} />
                           <div className="min-w-0">
                             <span className="block text-[13px] font-semibold text-[#0A0F1C] truncate">
                               {m.home_team_name} <span className="text-gray-300 font-normal">vs</span> {m.away_team_name}
@@ -641,7 +607,7 @@ export default function DashboardPage() {
                           </div>
                         </div>
                         <div className="flex items-center gap-[8px] flex-none">
-                          <TeamLogo logo={m.away_team_logo} name={m.away_team_name} size={28} />
+                          <TeamLogo logoUrl={m.away_team_logo} name={m.away_team_name} size={28} />
                           <div className="text-right">
                             <span className="block text-[10px] font-medium text-gray-400">{formatDate(m.kickoff_time)}</span>
                             <span className="block text-[11px] font-mono-data font-bold text-[#1B2A4A]">

@@ -11,7 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { predictMatchEnsemble, checkPredictionOutcome, resetBatchCaches } from "@/lib/models/ensemble";
+import { predictMatchEnsemble, checkPredictionOutcome, resetBatchCaches, buildTeamHistoryMaps, getH2HStats } from "@/lib/models/ensemble";
 import { normalizeTeamName } from "@/lib/football/team-normalizer";
 import { withLock } from "@/lib/cron/lock";
 import { startRun, completeRun, type CronRunResult } from "@/lib/cron/logger";
@@ -161,35 +161,12 @@ async function phasePredict(now: Date, isPeak: boolean): Promise<PhaseResult> {
     const in12h = new Date(now.getTime() + 12 * 60 * 60 * 1000);
     const in48h = new Date(now.getTime() + 48 * 60 * 60 * 1000);
 
-    // Load historical form data
-    const eloMap: Record<string, number> = {};
-    const formMap: Record<string, { gf: number; ga: number; isHome: boolean }[]> = {};
-
-    const { data: histFixtures } = await supabaseAdmin
-      .from("fixtures")
-      .select("home_score, away_score, home:teams!fixtures_home_team_id_fkey(canonical_name), away:teams!fixtures_away_team_id_fkey(canonical_name)")
-      .eq("status", "finished")
-      .not("home_score", "is", null)
-      .order("kickoff_time", { ascending: true })
-      .limit(2000);
-
-    for (const f of histFixtures || []) {
-      const home = normalizeTeamName((f as any).home?.canonical_name);
-      const away = normalizeTeamName((f as any).away?.canonical_name);
-      if (!home || !away) continue;
-      const h = (eloMap[home] || 1500) + 65;
-      const a = eloMap[away] || 1500;
-      const eH = 1 / (1 + Math.pow(10, (a - h) / 400));
-      const actual = (f.home_score as number) > (f.away_score as number) ? 1 : (f.home_score as number) < (f.away_score as number) ? 0 : 0.5;
-      eloMap[home] = (eloMap[home] || 1500) + 32 * (actual - eH);
-      eloMap[away] = (eloMap[away] || 1500) + 32 * ((1 - actual) - (1 - eH));
-      if (!formMap[home]) formMap[home] = [];
-      if (!formMap[away]) formMap[away] = [];
-      formMap[home].push({ gf: f.home_score as number, ga: f.away_score as number, isHome: true });
-      formMap[away].push({ gf: f.away_score as number, ga: f.home_score as number, isHome: false });
-      if (formMap[home].length > 15) formMap[home].shift();
-      if (formMap[away].length > 15) formMap[away].shift();
-    }
+    // Load historical form/Elo/H2H data — paginated full history (the old
+    // `.order(asc).limit(2000)` returned the OLDEST 1000 fixtures due to the
+    // PostgREST row cap and ascending order, so Elo was built from ancient
+    // data only).
+    const { eloMap, formMap, h2hMap, rowsProcessed } = await buildTeamHistoryMaps();
+    const historyMaps = { eloMap, formMap, h2hMap, rowsProcessed };
 
     // Get fixtures needing predictions
     const { data: fixtures } = await supabaseAdmin
@@ -232,7 +209,13 @@ async function phasePredict(now: Date, isPeak: boolean): Promise<PhaseResult> {
       if (!home || !away) continue;
 
       try {
-        const result = await predictMatchEnsemble(home, away, fixture.league_id, eloMap, formMap, fixture.kickoff_time);
+        // fixtureId enables the opening-odds market blend; h2h supplies real
+        // head-to-head stats instead of neutral priors.
+        const result = await predictMatchEnsemble(home, away, fixture.league_id, eloMap, formMap, fixture.kickoff_time, {
+          fixtureId: fixture.id,
+          h2h: getH2HStats(h2hMap, home, away),
+          historyMaps,
+        });
         if (!result) { ensembleMisses++; continue; }
 
         ensembleHits++;
@@ -244,6 +227,18 @@ async function phasePredict(now: Date, isPeak: boolean): Promise<PhaseResult> {
             selection: parts.slice(1).join("_").toLowerCase(),
             model_probability: Math.round(prob * 10000) / 10000,
             model_version: result.modelVersion,
+            feature_snapshot: result.featureSnapshot ?? null,
+            ensemble_outputs: result.ensembleOutputs ?? null,
+            features_used: result.featuresUsed ?? null,
+            market_odds_snapshot: result.marketOddsSnapshot ?? null,
+            sub_model_probabilities: {
+              home: result.models?.oneXtwo?.home ?? null,
+              draw: result.models?.oneXtwo?.draw ?? null,
+              away: result.models?.oneXtwo?.away ?? null,
+              over25: result.models?.goals?.over25 ?? null,
+              bttsYes: result.models?.btts?.bttsYes ?? null,
+              expectedGoals: result.models?.goals?.expectedGoals ?? null,
+            },
           });
         }
       } catch (err: any) {

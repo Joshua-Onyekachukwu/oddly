@@ -9,8 +9,9 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { predictMatchEnsemble, checkPredictionOutcome } from "@/lib/models/ensemble";
+import { predictMatchEnsemble, checkPredictionOutcome, buildTeamHistoryMaps } from "@/lib/models/ensemble";
 import { normalizeTeamName } from "@/lib/football/team-normalizer";
+import { syncRecentResults } from "@/lib/sync/results";
 import { withLock } from "@/lib/cron/lock";
 import { startRun, completeRun, type CronRunResult } from "@/lib/cron/logger";
 
@@ -156,6 +157,21 @@ interface SettleResult {
 async function runSettlement(): Promise<SettleResult> {
   const startTime = Date.now();
 
+  // Ingest fresh final scores BEFORE settling so matches that finished
+  // since the last sync cron are picked up this run. Non-blocking — a
+  // results-source outage must never break settlement.
+  try {
+    const resultsSync = await syncRecentResults({ daysBack: 3 });
+    if (resultsSync.fixturesUpdated > 0) {
+      console.log(
+        `[SETTLE] Results sync updated ${resultsSync.fixturesUpdated} fixtures ` +
+        `(${resultsSync.fixturesFinished} finished)`
+      );
+    }
+  } catch (resultsErr) {
+    console.error("[SETTLE] results sync warning (non-blocking):", resultsErr);
+  }
+
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const { data: fixtures, error: fixErr } = await supabaseAdmin
     .from("fixtures")
@@ -186,43 +202,12 @@ async function runSettlement(): Promise<SettleResult> {
     predByFixture[p.fixture_id].push(p);
   }
 
-  // Pre-build Elo and form maps from the same 2000-match window the predict
-  // cron uses, so settlement-time ratings match prediction-time ratings.
-  const { data: eloHistory } = await supabaseAdmin
-    .from("fixtures")
-    .select(
-      `kickoff_time, home_score, away_score,
-       home_team:teams!fixtures_home_team_id_fkey(canonical_name),
-       away_team:teams!fixtures_away_team_id_fkey(canonical_name)`
-    )
-    .eq("status", "finished")
-    .not("home_score", "is", null)
-    .order("kickoff_time", { ascending: false })
-    .limit(2000);
-
-  const eloMap: Record<string, number> = {};
-  const formMap: Record<string, Array<{ gf: number; ga: number; isHome: boolean }>> = {};
-  const sortedFixtures = [...(eloHistory || [])].sort(
-    (a, b) => (a.kickoff_time || "").localeCompare(b.kickoff_time || "")
-  );
-  for (const f of sortedFixtures) {
-    const hs = normalizeTeamName((f.home_team as any)?.canonical_name || "Home");
-    const as = normalizeTeamName((f.away_team as any)?.canonical_name || "Away");
-    const hg = f.home_score || 0;
-    const ag = f.away_score || 0;
-    const h = (eloMap[hs] || 1500) + 65;
-    const a = eloMap[as] || 1500;
-    const eH = 1 / (1 + Math.pow(10, (a - h) / 400));
-    const actual = hg > ag ? 1 : hg < ag ? 0 : 0.5;
-    eloMap[hs] = (eloMap[hs] || 1500) + 32 * (actual - eH);
-    eloMap[as] = (eloMap[as] || 1500) + 32 * (1 - actual - (1 - eH));
-    if (!formMap[hs]) formMap[hs] = [];
-    if (!formMap[as]) formMap[as] = [];
-    formMap[hs].push({ gf: hg, ga: ag, isHome: true });
-    formMap[as].push({ gf: ag, ga: hg, isHome: false });
-    if (formMap[hs].length > 15) formMap[hs].shift();
-    if (formMap[as].length > 15) formMap[as].shift();
-  }
+  // Pre-build Elo/form maps from the FULL finished-fixture history (paginated
+  // — PostgREST caps single queries at 1000 rows), so settlement-time ratings
+  // match prediction-time ratings exactly.
+  const historyMaps = await buildTeamHistoryMaps();
+  const eloMap = historyMaps.eloMap;
+  const formMap = historyMaps.formMap;
 
   let settled = 0;
   let correct = 0;

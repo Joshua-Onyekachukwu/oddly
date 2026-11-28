@@ -3,6 +3,7 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { BettingTooltip, getAbbrevLabel } from "@/components/ui/BettingTooltip";
+import { TeamLogo } from "@/components/TeamLogo";
 
 interface MatchCardProps {
   fixture: {
@@ -71,46 +72,6 @@ function formatTime(time: string) {
     minute: "2-digit",
     hour12: false,
   });
-}
-
-function TeamLogo({ logo, name, size = 32 }: { logo?: string | null; name: string; size?: number }) {
-  if (logo) {
-    return (
-      <div
-        className="rounded-full bg-gray-50 flex items-center justify-center flex-none overflow-hidden border border-gray-100"
-        style={{ width: size, height: size }}
-      >
-        <img
-          src={logo}
-          alt={name}
-          className="object-contain"
-          style={{ width: size * 0.7, height: size * 0.7 }}
-          onError={(e) => {
-            (e.target as HTMLImageElement).style.display = "none";
-            const parent = (e.target as HTMLImageElement).parentElement;
-            if (parent) {
-              parent.classList.add("bg-[#1B2A4A]/8");
-              parent.innerHTML = `<span style="font-size:${size * 0.35}px;font-weight:700;color:#1B2A4A;font-family:var(--font-display)">${name.charAt(0)}</span>`;
-            }
-          }}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className="bg-[#1B2A4A]/6 rounded-full flex items-center justify-center flex-none border border-gray-100"
-      style={{ width: size, height: size }}
-    >
-      <span
-        className="font-bold text-[#1B2A4A] font-display"
-        style={{ fontSize: size * 0.35 }}
-      >
-        {name.charAt(0)}
-      </span>
-    </div>
-  );
 }
 
 function PredictionBadge({ prediction }: { prediction: { market: string; selection: string; model_probability: number } }) {
@@ -210,7 +171,7 @@ export function MatchCard({ fixture, onClick }: MatchCardProps) {
         <div className="flex items-center gap-[10px]">
           {/* Home */}
           <div className="flex items-center gap-[8px] flex-1 min-w-0">
-            <TeamLogo logo={fixture.home_team_logo} name={fixture.home_team_name || "Home"} size={28} />
+            <TeamLogo logoUrl={fixture.home_team_logo} name={fixture.home_team_name || "Home"} size={28} />
             <span className="text-[13px] font-semibold text-[#0A0F1C] truncate">
               {fixture.home_team_name || "Home"}
             </span>
@@ -232,7 +193,7 @@ export function MatchCard({ fixture, onClick }: MatchCardProps) {
             <span className="text-[13px] font-semibold text-[#0A0F1C] truncate text-right">
               {fixture.away_team_name || "Away"}
             </span>
-            <TeamLogo logo={fixture.away_team_logo} name={fixture.away_team_name || "Away"} size={28} />
+            <TeamLogo logoUrl={fixture.away_team_logo} name={fixture.away_team_name || "Away"} size={28} />
           </div>
         </div>
       </div>

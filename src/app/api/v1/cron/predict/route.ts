@@ -10,7 +10,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { predictMatchEnsemble, resetBatchCaches } from "@/lib/models/ensemble";
+import { predictMatchEnsemble, resetBatchCaches, buildTeamHistoryMaps, getH2HStats } from "@/lib/models/ensemble";
 import { syncEnsembleRecommendations } from "@/lib/recommendations/ensemble";
 import { getInjuryFeaturesForPrediction } from "@/lib/injury/feature-engineering";
 import {
@@ -74,55 +74,15 @@ async function runPredictionPipeline(): Promise<{
 
   console.log(`[PREDICT] Found ${fixtures.length} fixtures in prediction window`);
 
-  // Pre-load Elo and form with NORMALIZED team names
-  const eloMap: Record<string, number> = {};
-  const formMap: Record<string, { gf: number; ga: number; isHome: boolean }[]> = {};
-
-  // Import normalizer
+  // Pre-load Elo, form AND head-to-head with NORMALIZED team names.
+  // buildTeamHistoryMaps paginates the full finished-fixture history —
+  // the old `.limit(2000)` query was silently capped at 1000 rows by
+  // PostgREST and covered only the last-backfilled leagues, leaving most
+  // teams at the 1500 Elo default with empty form.
   const { normalizeTeamName } = await import("@/lib/football/team-normalizer");
+  const { eloMap, formMap, h2hMap, rowsProcessed } = await buildTeamHistoryMaps();
 
-  const { data: histFixtures } = await supabaseAdmin
-    .from("fixtures")
-    .select(
-      `kickoff_time, home_score, away_score,
-       home:teams!fixtures_home_team_id_fkey(canonical_name),
-       away:teams!fixtures_away_team_id_fkey(canonical_name)`
-    )
-    .eq("status", "finished")
-    .not("home_score", "is", null)
-    .order("kickoff_time", { ascending: false })
-    .limit(2000);
-
-  // Replay chronologically (oldest → newest) for correct Elo evolution
-  const chronological = [...(histFixtures || [])].sort(
-    (a, b) => (a.kickoff_time || "").localeCompare(b.kickoff_time || "")
-  );
-
-  if (chronological.length) {
-    for (const f of chronological) {
-      const homeRaw = (f as any).home?.canonical_name;
-      const awayRaw = (f as any).away?.canonical_name;
-      if (!homeRaw || !awayRaw) continue;
-      // Normalize both team names for consistent lookups
-      const home = normalizeTeamName(homeRaw);
-      const away = normalizeTeamName(awayRaw);
-      if (!home || !away) continue;
-      const h = (eloMap[home] || 1500) + 65;
-      const a = eloMap[away] || 1500;
-      const eH = 1 / (1 + Math.pow(10, (a - h) / 400));
-      const actual = f.home_score > f.away_score ? 1 : f.home_score < f.away_score ? 0 : 0.5;
-      eloMap[home] = (eloMap[home] || 1500) + 32 * (actual - eH);
-      eloMap[away] = (eloMap[away] || 1500) + 32 * (1 - actual - (1 - eH));
-      if (!formMap[home]) formMap[home] = [];
-      if (!formMap[away]) formMap[away] = [];
-      formMap[home].push({ gf: f.home_score, ga: f.away_score, isHome: true });
-      formMap[away].push({ gf: f.away_score, ga: f.home_score, isHome: false });
-      if (formMap[home].length > 15) formMap[home].shift();
-      if (formMap[away].length > 15) formMap[away].shift();
-    }
-  }
-
-  console.log(`[PREDICT] Loaded ${chronological.length} historical matches for Elo/form (${Object.keys(eloMap).length} teams)`);
+  console.log(`[PREDICT] Loaded ${rowsProcessed} historical matches for Elo/form/H2H (${Object.keys(eloMap).length} teams)`);
 
   // IDEMPOTENCY: Check which fixtures already have pending predictions.
   // NOTE: PostgREST hard-caps responses at 1000 rows, and ~45 fixtures ×
@@ -204,7 +164,14 @@ async function runPredictionPipeline(): Promise<{
     if (!home || !away) continue;
 
     try {
-      const result = await predictMatchEnsemble(home, away, fixture.league_id, eloMap, formMap, fixture.kickoff_time);
+      // fixtureId enables the opening-odds market blend (leakage-guarded);
+      // h2h supplies real head-to-head stats instead of the 0.5/0.25 priors.
+      const h2h = getH2HStats(h2hMap, home, away);
+      const result = await predictMatchEnsemble(home, away, fixture.league_id, eloMap, formMap, fixture.kickoff_time, {
+        fixtureId: fixture.id,
+        h2h,
+        historyMaps: { eloMap, formMap, h2hMap, rowsProcessed },
+      });
       if (!result) { ensembleMisses++; continue; }
 
       ensembleHits++;
@@ -253,6 +220,20 @@ async function runPredictionPipeline(): Promise<{
           model_probability: Math.round(prob * 10000) / 10000,
           model_version: result.modelVersion,
           input_snapshot: inputSnapshot,
+          // Prediction-intelligence columns (previously 0% populated):
+          // exact features, sub-model outputs, odds snapshot used.
+          feature_snapshot: result.featureSnapshot ?? null,
+          ensemble_outputs: result.ensembleOutputs ?? null,
+          features_used: result.featuresUsed ?? null,
+          market_odds_snapshot: result.marketOddsSnapshot ?? null,
+          sub_model_probabilities: {
+            home: result.models?.oneXtwo?.home ?? null,
+            draw: result.models?.oneXtwo?.draw ?? null,
+            away: result.models?.oneXtwo?.away ?? null,
+            over25: result.models?.goals?.over25 ?? null,
+            bttsYes: result.models?.btts?.bttsYes ?? null,
+            expectedGoals: result.models?.goals?.expectedGoals ?? null,
+          },
           feature_version: "ensemble-v1",
           injury_features_used: injuryFeatures,
           injury_snapshot_date: injuryFeatures ? now.toISOString() : null,

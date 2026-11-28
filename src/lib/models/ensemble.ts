@@ -119,6 +119,150 @@ function getTeamStats(history: TeamMatch[]): TeamStats {
   };
 }
 
+// ── Team history: Elo + form + H2H ─────────────────────────────────────
+//
+// PostgREST silently caps responses at 1000 rows, so the previous
+// `.limit(2000)` history queries actually returned only the NEWEST 1000
+// finished fixtures — which are dominated by whichever leagues were
+// backfilled last (Belgium / Scotland / Turkey / Netherlands / Portugal).
+// Every other team then looked brand-new → home_elo=1500 and empty form on
+// ~83% of live predictions. We paginate to cover the full finished-fixture
+// history (≈27k rows ≈ 28 pages) so Elo/form/H2H reflect real data.
+
+const HISTORY_PAGE_SIZE = 1000;
+const HISTORY_MAX_ROWS = 40000;
+
+export interface H2HStats {
+  meetings: number;
+  /** Upcoming-home team's win rate across meetings (0..1, raw). */
+  homeWinRate: number;
+  /** Draw rate across meetings (0..1, raw). */
+  drawRate: number;
+}
+
+interface H2HTally {
+  meetings: number;
+  draws: number;
+  /** Wins by the lexicographically-first team of the pair. */
+  winsFirst: number;
+  winsSecond: number;
+}
+
+export interface TeamHistoryMaps {
+  eloMap: Record<string, number>;
+  formMap: Record<string, TeamMatch[]>;
+  /** Key: `${first}\u001f${second}` with first < second (normalized names). */
+  h2hMap: Record<string, H2HTally>;
+  rowsProcessed: number;
+}
+
+function h2hPairKey(a: string, b: string): string {
+  return a < b ? `${a}${b}` : `${b}${a}`;
+}
+
+/**
+ * Replay the full finished-fixture history chronologically and return
+ * normalized-name-keyed Elo ratings, recent form, and head-to-head tallies.
+ * Used by the predict/pipeline crons so live fixtures resolve to real
+ * ratings instead of 1500 defaults.
+ */
+export async function buildTeamHistoryMaps(): Promise<TeamHistoryMaps> {
+  const eloMap: Record<string, number> = {};
+  const formMap: Record<string, TeamMatch[]> = {};
+  const h2hMap: Record<string, H2HTally> = {};
+
+  const rows: any[] = [];
+  for (let from = 0; from < HISTORY_MAX_ROWS; from += HISTORY_PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin
+      .from("fixtures")
+      .select(
+        `kickoff_time, home_score, away_score,
+         home:teams!fixtures_home_team_id_fkey(canonical_name),
+         away:teams!fixtures_away_team_id_fkey(canonical_name)`
+      )
+      .eq("status", "finished")
+      .not("home_score", "is", null)
+      .order("kickoff_time", { ascending: false })
+      .range(from, from + HISTORY_PAGE_SIZE - 1);
+    if (error) {
+      console.error("[ENSEMBLE] History page fetch error:", error.message);
+      break;
+    }
+    if (!data?.length) break;
+    rows.push(...data);
+    if (data.length < HISTORY_PAGE_SIZE) break;
+  }
+
+  const chronological = [...rows].sort(
+    (a, b) => (a.kickoff_time || "").localeCompare(b.kickoff_time || "")
+  );
+
+  for (const f of chronological) {
+    const homeRaw = (f as any).home?.canonical_name;
+    const awayRaw = (f as any).away?.canonical_name;
+    if (!homeRaw || !awayRaw) continue;
+    const home = normalizeTeamName(homeRaw);
+    const away = normalizeTeamName(awayRaw);
+    if (!home || !away) continue;
+    const hg = f.home_score as number;
+    const ag = f.away_score as number;
+
+    // Elo (same K=32 / HA=65 constants the crons have always used)
+    const h = (eloMap[home] || 1500) + 65;
+    const a = eloMap[away] || 1500;
+    const eH = 1 / (1 + Math.pow(10, (a - h) / 400));
+    const actual = hg > ag ? 1 : hg < ag ? 0 : 0.5;
+    eloMap[home] = (eloMap[home] || 1500) + 32 * (actual - eH);
+    eloMap[away] = (eloMap[away] || 1500) + 32 * (1 - actual - (1 - eH));
+
+    // Recent form (last 15 kept per team)
+    if (!formMap[home]) formMap[home] = [];
+    if (!formMap[away]) formMap[away] = [];
+    formMap[home].push({ gf: hg, ga: ag, isHome: true });
+    formMap[away].push({ gf: ag, ga: hg, isHome: false });
+    if (formMap[home].length > 15) formMap[home].shift();
+    if (formMap[away].length > 15) formMap[away].shift();
+
+    // Head-to-head tallies (unordered pair; orientation resolved at lookup)
+    const key = h2hPairKey(home, away);
+    const t = (h2hMap[key] ||= { meetings: 0, draws: 0, winsFirst: 0, winsSecond: 0 });
+    t.meetings++;
+    if (actual === 0.5) t.draws++;
+    else {
+      const winnerIsFirst = (actual === 1) === (home === key.split("")[0]);
+      if (winnerIsFirst) t.winsFirst++;
+      else t.winsSecond++;
+    }
+  }
+
+  return { eloMap, formMap, h2hMap, rowsProcessed: chronological.length };
+}
+
+/**
+ * Look up H2H stats for an upcoming fixture. Returns null when the pair has
+ * fewer than 2 recorded meetings — callers should fall back to priors rather
+ * than treat a single meeting as signal.
+ */
+export function getH2HStats(
+  h2hMap: Record<string, H2HTally> | undefined,
+  homeName: string,
+  awayName: string
+): H2HStats | null {
+  if (!h2hMap) return null;
+  const homeKey = normalizeTeamName(homeName) || homeName;
+  const awayKey = normalizeTeamName(awayName) || awayName;
+  const key = h2hPairKey(homeKey, awayKey);
+  const t = h2hMap[key];
+  if (!t || t.meetings < 2) return null;
+  const first = key.split("")[0];
+  const homeWins = homeKey === first ? t.winsFirst : t.winsSecond;
+  return {
+    meetings: t.meetings,
+    homeWinRate: homeWins / t.meetings,
+    drawRate: t.draws / t.meetings,
+  };
+}
+
 // ── Build features for the ensemble ───────────────────────────────────
 
 function buildFeatures(
@@ -138,6 +282,12 @@ function buildFeatures(
     awayInjuryImpact?: number;
     homeInjuriesRuledOut?: number;
     awayInjuriesRuledOut?: number;
+    /** Real H2H stats (null/absent → neutral priors). */
+    h2hHomeWinRate?: number;
+    h2hDrawRate?: number;
+    h2hMeetings?: number;
+    /** League baseline draw rate (league_model_params.draw_pct). */
+    leagueDrawPct?: number;
   }
 ) {
   const homeElo = elo[homeName] || 1500;
@@ -167,7 +317,14 @@ function buildFeatures(
     awayWinRate: awayStats.awayWinRate,
     streak: homeStats.streak - awayStats.streak,
     fatigue,
-    h2h: 0.5, // Default neutral H2H
+    // H2H: real head-to-head home win rate when enough meetings exist,
+    // otherwise the neutral 0.5 prior (was hardcoded 0.5 forever).
+    h2h: extras?.h2hHomeWinRate ?? 0.5,
+    // Draw-model / 1X2 draw-base H2H signals (undefined → model priors)
+    h2hDrawRate: extras?.h2hDrawRate,
+    h2hMeetings: extras?.h2hMeetings,
+    // League draw-rate baseline for the draw model (was falling back to 0.25)
+    league_draw_pct: extras?.leagueDrawPct,
     // Goals model features
     homeGFavg: homeStats.homeGF,
     homeGAavg: homeStats.homeGA,
@@ -217,6 +374,10 @@ export interface EnsemblePrediction {
   // Traceability snapshots
   featureSnapshot: Record<string, any>;
   ensembleOutputs: Record<string, any>;
+  /** Raw feature vector handed to the ensemble (bounded ~40 numeric fields). */
+  featuresUsed?: Record<string, any>;
+  /** Opening-odds snapshot actually used for the market blend (or null). */
+  marketOddsSnapshot?: Record<string, any> | null;
 }
 
 /**
@@ -233,7 +394,9 @@ export interface EnsemblePrediction {
  *   features: odds_snapshots strictly before kickoff are devigged into
  *   marketImpliedHome/Draw/Away (+ totals) and blended into the 1X2 output by
  *   worker/models/market-feature.js. Closing/post-kickoff odds are excluded
- *   by construction. Callers that do not pass fixtureId are unaffected.
+ *   by construction. `h2h` supplies real head-to-head stats (from
+ *   buildTeamHistoryMaps/getH2HStats); when omitted and no prebuilt maps are
+ *   passed, history is loaded internally to derive them.
  */
 export async function predictMatchEnsemble(
   homeName: string,
@@ -242,70 +405,46 @@ export async function predictMatchEnsemble(
   eloMap?: Record<string, number>,
   formMap?: Record<string, TeamMatch[]>,
   matchKickoff?: string,
-  options?: { fixtureId?: string }
+  options?: {
+    fixtureId?: string;
+    h2h?: H2HStats | null;
+    /** Prebuilt history maps — avoids a redundant full-history scan when the
+     *  caller already loaded them via buildTeamHistoryMaps(). */
+    historyMaps?: TeamHistoryMaps | null;
+  }
 ): Promise<EnsemblePrediction | null> {
   const ensemble = loadEnsemble();
   if (!ensemble) return null;
 
-  // Build Elo if not provided
+  // Canonical lookup keys — callers may pass raw or already-normalized names;
+  // normalizing is idempotent and guarantees eloMap/formMap/h2hMap hits.
+  const homeKey = normalizeTeamName(homeName) || homeName;
+  const awayKey = normalizeTeamName(awayName) || awayName;
+
+  // Build Elo if not provided. When maps are missing we load the FULL
+  // finished-fixture history once (paginated — PostgREST caps at 1000 rows,
+  // which previously starved every team outside the last-backfilled leagues).
   const elo = eloMap || {};
-  if (!eloMap) {
-    const { data: histFixtures } = await supabaseAdmin
-      .from("fixtures")
-      .select(
-        "home_score, away_score, home:teams!fixtures_home_team_id_fkey(canonical_name), away:teams!fixtures_away_team_id_fkey(canonical_name)"
-      )
-      .eq("status", "finished")
-      .not("home_score", "is", null)
-      .order("kickoff_time", { ascending: true })
-      .limit(2000);
-
-    if (histFixtures) {
-      for (const f of histFixtures) {
-        const home = (f as any).home?.canonical_name;
-        const away = (f as any).away?.canonical_name;
-        if (!home || !away) continue;
-        const h = (elo[home] || 1500) + 65;
-        const a = elo[away] || 1500;
-        const eH = 1 / (1 + Math.pow(10, (a - h) / 400));
-        const actual = f.home_score > f.away_score ? 1 : f.home_score < f.away_score ? 0 : 0.5;
-        elo[home] = (elo[home] || 1500) + 32 * (actual - eH);
-        elo[away] = (elo[away] || 1500) + 32 * (1 - actual - (1 - eH));
-      }
-    }
-  }
-
-  // Build form histories if not provided
   const form = formMap || {};
-  if (!formMap) {
-    const { data: histFixtures } = await supabaseAdmin
-      .from("fixtures")
-      .select(
-        "home_score, away_score, home:teams!fixtures_home_team_id_fkey(canonical_name), away:teams!fixtures_away_team_id_fkey(canonical_name)"
-      )
-      .eq("status", "finished")
-      .not("home_score", "is", null)
-      .order("kickoff_time", { ascending: true })
-      .limit(2000);
-
-    if (histFixtures) {
-      for (const f of histFixtures) {
-        const home = (f as any).home?.canonical_name;
-        const away = (f as any).away?.canonical_name;
-        if (!home || !away) continue;
-        if (!form[home]) form[home] = [];
-        if (!form[away]) form[away] = [];
-        form[home].push({ gf: f.home_score, ga: f.away_score, isHome: true });
-        form[away].push({ gf: f.away_score, ga: f.home_score, isHome: false });
-        if (form[home].length > 15) form[home].shift();
-        if (form[away].length > 15) form[away].shift();
-      }
-    }
+  let historyMaps = options?.historyMaps || null;
+  if ((!eloMap || !formMap) && !historyMaps) {
+    historyMaps = await buildTeamHistoryMaps();
   }
+  if (!eloMap && historyMaps) Object.assign(elo, historyMaps.eloMap);
+  if (!formMap && historyMaps) Object.assign(form, historyMaps.formMap);
 
-  // Get team stats
-  const homeStats = getTeamStats(form[homeName] || []);
-  const awayStats = getTeamStats(form[awayName] || []);
+  // H2H stats: explicit option wins, else derive from loaded history.
+  const h2hStats =
+    options?.h2h !== undefined
+      ? options.h2h
+      : historyMaps
+        ? getH2HStats(historyMaps.h2hMap, homeKey, awayKey)
+        : null;
+
+  // Get team stats (normalized keys — eloMap/formMap/h2hMap are keyed by
+  // normalizeTeamName() output on both the build and lookup sides)
+  const homeStats = getTeamStats(form[homeKey] || []);
+  const awayStats = getTeamStats(form[awayKey] || []);
 
   // ── Compute rest days from fixture dates (batch-cached) ──
   let restDaysHome = 4;
@@ -457,8 +596,9 @@ export async function predictMatchEnsemble(
     }
   } catch {}
 
-  // Build features with rest days, league-specific home advantage, and injury data
-  const features = buildFeatures(homeStats, awayStats, elo, homeName, awayName, leagueAvgGoals, {
+  // Build features with rest days, league-specific home advantage, injury
+  // data and real head-to-head stats (when enough meetings exist).
+  const features = buildFeatures(homeStats, awayStats, elo, homeKey, awayKey, leagueAvgGoals, {
     restDaysHome,
     restDaysAway,
     leagueHomeAdvantage,
@@ -466,6 +606,10 @@ export async function predictMatchEnsemble(
     awayInjuryImpact,
     homeInjuriesRuledOut,
     awayInjuriesRuledOut,
+    h2hHomeWinRate: h2hStats?.homeWinRate,
+    h2hDrawRate: h2hStats?.drawRate,
+    h2hMeetings: h2hStats?.meetings,
+    leagueDrawPct: leagueId ? leagueParamsCache[leagueId]?.draw_pct : undefined,
   });
 
   // ── Opening-odds market features (opt-in via options.fixtureId) ──
@@ -519,8 +663,12 @@ export async function predictMatchEnsemble(
       homeTeamStats: homeStats,
       awayTeamStats: awayStats,
       // Elo snapshot
-      homeElo: elo[homeName] || 1500,
-      awayElo: elo[awayName] || 1500,
+      homeElo: elo[homeKey] || 1500,
+      awayElo: elo[awayKey] || 1500,
+      homeFormMatches: (form[homeKey] || []).length,
+      awayFormMatches: (form[awayKey] || []).length,
+      // Real H2H (null → model fell back to neutral priors)
+      h2h: h2hStats,
       // Store data used
       hasLeagueParams: !!storeData.leagueParams,
       hasWeightConfig: !!storeData.weightConfig,
@@ -540,6 +688,27 @@ export async function predictMatchEnsemble(
       modelVersion: result.modelVersion,
       marketsCount: Object.keys(result.markets).length,
     };
+
+    // Persistable intelligence payloads (predictions.feature_snapshot /
+    // ensemble_outputs / features_used / market_odds_snapshot columns).
+    // `features` is ~40 bounded numeric fields — safe for JSONB.
+    (result as EnsemblePrediction).featuresUsed = { ...features };
+    if ((features as any).hasMarketOdds) {
+      const mf = loadMarketFeature();
+      const wcWeight = storeData.weightConfig?.market_odds_weight;
+      (result as EnsemblePrediction).marketOddsSnapshot = {
+        openingSnapshotTime: (features as any).marketOpeningSnapshotTime ?? null,
+        bookmakers: (features as any).marketBookmakers ?? null,
+        impliedHome: (features as any).marketImpliedHome,
+        impliedDraw: (features as any).marketImpliedDraw,
+        impliedAway: (features as any).marketImpliedAway,
+        totals: (features as any).marketTotals ?? null,
+        blendWeight:
+          typeof wcWeight === "number" ? wcWeight : mf?.DEFAULT_MARKET_ODDS_WEIGHT ?? 0.15,
+      };
+    } else {
+      (result as EnsemblePrediction).marketOddsSnapshot = null;
+    }
 
     return result as EnsemblePrediction;
   } catch (e: any) {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { PageHeader, FilterBar, EmptyState } from "@/components/ui";
 import { FavouriteButton } from "@/components/favourites/FavouriteButton";
+import { TeamLogo } from "@/components/TeamLogo";
 
 interface Team {
   id: string;
@@ -195,14 +196,7 @@ export default function TeamsPage() {
               >
                 <Link href={`/teams/${team.id}`} className="block">
                   <div className="flex items-center gap-[10px]">
-                    <div className="w-[38px] h-[38px] rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center overflow-hidden flex-none">
-                      {team.logo ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={team.logo} alt="" className="w-full h-full object-contain" />
-                      ) : (
-                        <i className="ri-football-line text-[16px] text-gray-300" />
-                      )}
-                    </div>
+                    <TeamLogo logoUrl={team.logo} name={team.canonical_name} size={38} />
                     <div className="flex-1 min-w-0">
                       <h3 className="text-[13px] font-semibold text-[#0A0F1C] truncate group-hover:text-[#1B2A4A] transition-colors">
                         {team.canonical_name}

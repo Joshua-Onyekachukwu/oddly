@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { TeamLogo } from "@/components/TeamLogo";
 
 interface MatchDetailProps {
   fixtureId: string;
@@ -44,37 +45,6 @@ interface FixtureDetail {
   away_injuries?: Array<{ player_name: string; team_name: string; injury_type: string; status: string; expected_return: string }>;
   home_xg?: { avg_xg: number; avg_goals: number; avg_shots: number; avg_on_target: number } | null;
   away_xg?: { avg_xg: number; avg_goals: number; avg_shots: number; avg_on_target: number } | null;
-}
-
-function TeamLogo({ logo, name, size = 48 }: { logo?: string | null; name: string; size?: number }) {
-  if (logo) {
-    return (
-      <div
-        className="rounded-full bg-gray-50 flex items-center justify-center flex-none overflow-hidden border border-gray-100"
-        style={{ width: size, height: size }}
-      >
-        <img
-          src={logo}
-          alt={name}
-          className="object-contain"
-          style={{ width: size * 0.7, height: size * 0.7 }}
-          onError={(e) => {
-            (e.target as HTMLImageElement).style.display = "none";
-          }}
-        />
-      </div>
-    );
-  }
-  return (
-    <div
-      className="bg-[#1B2A4A]/6 rounded-full flex items-center justify-center flex-none border border-gray-100"
-      style={{ width: size, height: size }}
-    >
-      <span className="font-bold text-[#1B2A4A] font-display" style={{ fontSize: size * 0.35 }}>
-        {name.charAt(0)}
-      </span>
-    </div>
-  );
 }
 
 export function MatchDetailDrawer({ fixtureId, onClose }: MatchDetailProps) {
@@ -357,7 +327,7 @@ export function MatchDetailDrawer({ fixtureId, onClose }: MatchDetailProps) {
             {/* Teams + Score */}
             <div className="flex items-center justify-between mb-[20px]">
               <div className="flex items-center gap-[12px] flex-1">
-                <TeamLogo logo={data.home_team_logo} name={data.home_team_name || "Home"} size={48} />
+                <TeamLogo logoUrl={data.home_team_logo} name={data.home_team_name || "Home"} size={48} />
                 <div>
                   <span className="text-[16px] font-semibold text-[#0A0F1C] block">
                     {data.home_team_name}
@@ -394,7 +364,7 @@ export function MatchDetailDrawer({ fixtureId, onClose }: MatchDetailProps) {
                   </span>
                   <span className="text-[11px] text-gray-400">Away</span>
                 </div>
-                <TeamLogo logo={data.away_team_logo} name={data.away_team_name || "Away"} size={48} />
+                <TeamLogo logoUrl={data.away_team_logo} name={data.away_team_name || "Away"} size={48} />
               </div>
             </div>
 
@@ -467,7 +437,7 @@ export function MatchDetailDrawer({ fixtureId, onClose }: MatchDetailProps) {
                   {/* Home form */}
                   <div className="bg-gray-50 rounded-[12px] p-[12px]">
                     <div className="flex items-center gap-[8px] mb-[8px]">
-                      <TeamLogo logo={data.home_team_logo} name={data.home_team_name || ""} size={24} />
+                      <TeamLogo logoUrl={data.home_team_logo} name={data.home_team_name || ""} size={24} />
                       <span className="text-[11px] font-semibold text-[#0A0F1C] truncate">{data.home_team_name}</span>
                     </div>
                     <div className="flex gap-[4px] mb-[6px]">
@@ -494,7 +464,7 @@ export function MatchDetailDrawer({ fixtureId, onClose }: MatchDetailProps) {
                   {/* Away form */}
                   <div className="bg-gray-50 rounded-[12px] p-[12px]">
                     <div className="flex items-center gap-[8px] mb-[8px]">
-                      <TeamLogo logo={data.away_team_logo} name={data.away_team_name || ""} size={24} />
+                      <TeamLogo logoUrl={data.away_team_logo} name={data.away_team_name || ""} size={24} />
                       <span className="text-[11px] font-semibold text-[#0A0F1C] truncate">{data.away_team_name}</span>
                     </div>
                     <div className="flex gap-[4px] mb-[6px]">
@@ -558,7 +528,7 @@ export function MatchDetailDrawer({ fixtureId, onClose }: MatchDetailProps) {
                   {/* Home injuries */}
                   <div className="bg-gray-50 rounded-[12px] p-[12px]">
                     <div className="flex items-center gap-[8px] mb-[8px]">
-                      <TeamLogo logo={data.home_team_logo} name={data.home_team_name || ""} size={20} />
+                      <TeamLogo logoUrl={data.home_team_logo} name={data.home_team_name || ""} size={20} />
                       <span className="text-[11px] font-semibold text-[#0A0F1C] truncate">{data.home_team_name}</span>
                     </div>
                     {data.home_injuries && data.home_injuries.length > 0 ? (
@@ -584,7 +554,7 @@ export function MatchDetailDrawer({ fixtureId, onClose }: MatchDetailProps) {
                   {/* Away injuries */}
                   <div className="bg-gray-50 rounded-[12px] p-[12px]">
                     <div className="flex items-center gap-[8px] mb-[8px]">
-                      <TeamLogo logo={data.away_team_logo} name={data.away_team_name || ""} size={20} />
+                      <TeamLogo logoUrl={data.away_team_logo} name={data.away_team_name || ""} size={20} />
                       <span className="text-[11px] font-semibold text-[#0A0F1C] truncate">{data.away_team_name}</span>
                     </div>
                     {data.away_injuries && data.away_injuries.length > 0 ? (

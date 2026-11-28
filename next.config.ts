@@ -29,6 +29,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Allow parallel dev servers / agents to use isolated build dirs via env.
+  distDir: process.env.ODDLY_DIST_DIR || ".next",
   reactStrictMode: true,
   images: {
     remotePatterns: [

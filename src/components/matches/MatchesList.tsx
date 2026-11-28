@@ -3,6 +3,7 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { useLiveScores } from "@/hooks/useLiveScores";
+import { TeamLogo } from "@/components/TeamLogo";
 
 interface Fixture {
   id: string;
@@ -190,17 +191,7 @@ export function MatchesList({ fixtures }: { fixtures: Fixture[] }) {
                 {/* Teams */}
                 <div className="flex items-center gap-[16px] flex-1">
                   <div className="flex items-center gap-[10px] flex-1">
-                    {fixture.home_team_logo ? (
-                      <div className="w-[32px] h-[32px] rounded-full bg-gray-50 flex items-center justify-center flex-none overflow-hidden">
-                        <img src={fixture.home_team_logo} alt="" className="w-[24px] h-[24px] object-contain" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-                      </div>
-                    ) : (
-                      <div className="w-[32px] h-[32px] bg-[#0A0F1C]/4 rounded-full flex items-center justify-center flex-none">
-                        <span className="text-[12px] font-bold text-[#0A0F1C] font-display">
-                          {(fixture.home_team_name || "H").charAt(0)}
-                        </span>
-                      </div>
-                    )}
+                    <TeamLogo logoUrl={fixture.home_team_logo} name={fixture.home_team_name || "H"} size={32} />
                     <span className="text-[14px] font-medium text-[#0A0F1C] truncate">
                       {fixture.home_team_name || "Home"}
                     </span>
@@ -218,17 +209,7 @@ export function MatchesList({ fixtures }: { fixtures: Fixture[] }) {
                     <span className="text-[14px] font-medium text-[#0A0F1C] truncate text-right">
                       {fixture.away_team_name || "Away"}
                     </span>
-                    {fixture.away_team_logo ? (
-                      <div className="w-[32px] h-[32px] rounded-full bg-gray-50 flex items-center justify-center flex-none overflow-hidden">
-                        <img src={fixture.away_team_logo} alt="" className="w-[24px] h-[24px] object-contain" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-                      </div>
-                    ) : (
-                      <div className="w-[32px] h-[32px] bg-[#0A0F1C]/4 rounded-full flex items-center justify-center flex-none">
-                        <span className="text-[12px] font-bold text-[#0A0F1C] font-display">
-                          {(fixture.away_team_name || "A").charAt(0)}
-                        </span>
-                      </div>
-                    )}
+                    <TeamLogo logoUrl={fixture.away_team_logo} name={fixture.away_team_name || "A"} size={32} />
                   </div>
                 </div>
               </div>

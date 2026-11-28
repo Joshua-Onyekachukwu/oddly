@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { syncTodayFixtures } from "@/lib/sync/fixtures";
+import { syncRecentResults } from "@/lib/sync/results";
 import { processAllFixtures as processInjuryFeatures } from "@/lib/injury/feature-engineering";
 import { syncAllOdds, getOddsApiUsage } from "@/lib/sync/odds";
 import { notifyValueBets, notifyCrownJewel } from "@/lib/notifications";
@@ -55,6 +56,20 @@ async function runSync(type: string = "all") {
       // Silently handle — API-Football free plan may not have current season
       results.fixtures = {
         note: "API-Football free plan limited to 2022-2024 seasons. The Odds API is primary source.",
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  }
+
+  // Ingest final scores for recently-played fixtures (ESPN scoreboard —
+  // The Odds API supplies odds only, no scores). Non-fatal: a source
+  // outage must never break the odds/fixture pipeline.
+  if (type === "results" || type === "all") {
+    try {
+      const resultsResult = await syncRecentResults({ daysBack: 3 });
+      results.matchResults = resultsResult;
+    } catch (error) {
+      results.matchResults = {
         error: error instanceof Error ? error.message : "Unknown error",
       };
     }
@@ -210,7 +225,7 @@ export async function GET(request: NextRequest) {
  * Can be called by admin dashboard or manual trigger.
  *
  * Body:
- *   { type: "fixtures" | "odds" | "all" }
+ *   { type: "fixtures" | "odds" | "results" | "all" }
  */
 export async function POST(request: NextRequest) {
   try {
