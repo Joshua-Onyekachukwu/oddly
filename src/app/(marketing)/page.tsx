@@ -1,29 +1,46 @@
-import Hero from "@/components/landing/Hero";
-import FixtureTicker from "@/components/landing/FixtureTicker";
-import HowItWorks from "@/components/landing/HowItWorks";
-import LiveBoard from "@/components/landing/LiveBoard";
-import Honesty from "@/components/landing/Honesty";
-import MarketsStrip from "@/components/landing/MarketsStrip";
-import ProofBand from "@/components/landing/ProofBand";
-import PricingCTA from "@/components/landing/PricingCTA";
-import { getShowcaseData } from "@/lib/landing-showcase";
-
-export const dynamic = "force-dynamic";
+import HeroBanner from "@/components/landing/HeroBanner";
+import Partners from "@/components/landing/Partners";
+import About from "@/components/landing/About";
+import Features from "@/components/landing/Features";
+import DashboardShowcase from "@/components/landing/DashboardShowcase";
+import LiveMatches from "@/components/landing/LiveMatches";
+import UseCases from "@/components/landing/UseCases";
+import Pricing from "@/components/landing/Pricing";
+import FAQ from "@/components/landing/FAQ";
+import FunFacts from "@/components/landing/FunFacts";
+import GetStarted from "@/components/landing/GetStarted";
+import { getLandingPageData } from "@/lib/landing-data";
 
 export default async function Home() {
-  // Server-side fetch — real fixtures, leagues, picks, ticket status
-  const data = await getShowcaseData();
+  // Server-side data fetching — runs on every request
+  const data = await getLandingPageData();
 
   return (
     <>
-      <Hero data={data} />
-      <FixtureTicker fixtures={data.fixtures} />
-      <HowItWorks data={data} />
-      <LiveBoard data={data} />
-      <Honesty data={data} />
-      <MarketsStrip data={data} />
-      <ProofBand stats={data.stats} />
-      <PricingCTA />
+      <HeroBanner crownJewel={data.crownJewel} stats={data.stats} />
+
+      <Partners />
+
+      <About stats={data.stats} />
+
+      <Features />
+
+      <DashboardShowcase stats={data.stats} />
+
+      <LiveMatches
+        fixtures={data.upcomingFixtures}
+        valueBets={data.topValueBets}
+      />
+
+      <UseCases stats={data.stats} />
+
+      <Pricing stats={data.stats} />
+
+      <FAQ stats={data.stats} />
+
+      <FunFacts stats={data.stats} />
+
+      <GetStarted />
     </>
   );
 }

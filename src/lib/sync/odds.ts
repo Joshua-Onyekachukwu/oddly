@@ -155,8 +155,10 @@ function teamKeyScore(a: string, b: string): number {
   return Math.min(1, jaccard + containment);
 }
 
-/** Minimum score for accepting a fuzzy ilike candidate. */
-const FUZZY_THRESHOLD = 0.6;
+/** Minimum score for accepting a fuzzy ilike candidate. Raised from 0.6:
+ *  containment-only matches like "Paris FC"→"Paris Saint-Germain" or
+ *  "Milan"→"Inter Milan" score ~0.73 and poisoned team_aliases. */
+const FUZZY_THRESHOLD = 0.75;
 
 /**
  * Get or create a league by provider external id, falling back to name.
