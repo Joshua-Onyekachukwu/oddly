@@ -25,6 +25,10 @@
       "schedule": "0 3 * * 0"
     },
     {
+      "path": "/api/v1/cron/refit-calibration",
+      "schedule": "0 4 * * 1"
+    },
+    {
       "path": "/api/v1/cron/validate",
       "schedule": "0 5 * * *"
     }

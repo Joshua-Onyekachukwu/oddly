@@ -151,7 +151,7 @@ export const CALIBRATION_MAPS: Record<string, CalibrationMap> = {
 };
 
 /** Normalize a selection string to the calibration key suffix. */
-function calibrationSelection(market: string, selection?: string): string | null {
+export function calibrationSelection(market: string, selection?: string): string | null {
   const s = (selection || "").toLowerCase().trim().replace(/[\s\-]+/g, "_");
   if (!s) return null;
   switch (market) {
@@ -218,20 +218,30 @@ export function calibrateProbability(
   const sel = calibrationSelection(m, selection);
 
   if (sel) {
-    const exact = CALIBRATION_MAPS[`${m}|${sel}`];
+    const exact = lookupMap(`${m}|${sel}`);
     if (exact) return clamp01(evalMap(exact, p));
   }
 
-  const marketLevel = CALIBRATION_MAPS[m];
+  const marketLevel = lookupMap(m);
   if (marketLevel) return clamp01(evalMap(marketLevel, p));
 
   // Selection-dependent market but selection missing/unrecognized:
   // take the minimum calibrated output across its selection maps —
   // under-confidence is the safe direction for ticket gating.
   const prefix = `${m}|`;
-  const variants = Object.keys(CALIBRATION_MAPS).filter((k) => k.startsWith(prefix));
+  const variants = [...new Set([
+    ...Object.keys(CALIBRATION_MAPS),
+    ...Object.keys(overrideMaps ?? {}),
+  ])].filter((k: string) => k.startsWith(prefix));
   if (variants.length > 0) {
-    return clamp01(Math.min(...variants.map((k) => evalMap(CALIBRATION_MAPS[k], p))));
+    return clamp01(
+      Math.min(
+        ...variants.map((k) => {
+          const map = lookupMap(k);
+          return map ? evalMap(map, p) : p;
+        })
+      )
+    );
   }
 
   return clamp01(p);
@@ -244,4 +254,122 @@ function clamp01(v: number): number {
 /** List of calibration table keys — for diagnostics/tests. */
 export function calibrationKeys(): string[] {
   return Object.keys(CALIBRATION_MAPS).sort();
+}
+
+// ─── Runtime overrides (fitted on settled production data) ────────────
+//
+// /api/v1/cron/refit-calibration periodically fits new maps from settled
+// predictions and stores the champion per map_key in the
+// `calibration_map_versions` table. Because calibrateProbability is
+// synchronous, routes that use it call primeCalibrationOverrides()
+// first; it loads champions into this module-level cache (TTL below).
+// Until primed — or if the table is empty/unreachable — the built-in
+// CALIBRATION_MAPS constants above are used unchanged.
+
+export interface CalibrationOverrideInfo {
+  mapKey: string;
+  sampleSize: number;
+  fittedAt: string;
+}
+
+const OVERRIDE_TTL_MS = 15 * 60 * 1000;
+let overrideMaps: Record<string, CalibrationMap> | null = null;
+let overrideLoadedAt = 0;
+let overrideLoadPromise: Promise<void> | null = null;
+let lastOverrideError: string | null = null;
+
+/** Diagnostics: which keys currently have DB-fitted overrides active. */
+export function calibrationOverrideStatus(): {
+  active: boolean;
+  keys: CalibrationOverrideInfo[];
+  loadedAt: string | null;
+  error: string | null;
+} {
+  if (!overrideMaps) {
+    return { active: false, keys: [], loadedAt: null, error: lastOverrideError };
+  }
+  return {
+    active: true,
+    keys: Object.entries(overrideMaps).map(([mapKey, map]) => ({
+      mapKey,
+      sampleSize: -1, // populated by prime; kept for shape stability
+      fittedAt: new Date(overrideLoadedAt).toISOString(),
+    })),
+    loadedAt: new Date(overrideLoadedAt).toISOString(),
+    error: lastOverrideError,
+  };
+}
+
+/**
+ * Load champion calibration maps from the DB into the sync cache.
+ * Idempotent and TTL-throttled — safe to call on every request.
+ * Never throws: on failure the built-in constants remain in effect.
+ */
+export async function primeCalibrationOverrides(): Promise<void> {
+  if (
+    overrideMaps &&
+    Date.now() - overrideLoadedAt < OVERRIDE_TTL_MS
+  ) {
+    return;
+  }
+  if (overrideLoadPromise) return overrideLoadPromise;
+
+  overrideLoadPromise = (async () => {
+    try {
+      const { createClient } = await import("@supabase/supabase-js");
+      const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (!url || !key) {
+        lastOverrideError = "missing supabase env";
+        return;
+      }
+      const sb = createClient(url, key, {
+        auth: { persistSession: false },
+      });
+      const { data, error } = await sb
+        .from("calibration_map_versions")
+        .select("map_key, map_points, sample_size, created_at")
+        .eq("status", "champion");
+      if (error) {
+        lastOverrideError = error.message;
+        return;
+      }
+      const maps: Record<string, CalibrationMap> = {};
+      for (const row of data || []) {
+        const points = Array.isArray(row.map_points)
+          ? (row.map_points as CalibrationPoint[])
+              .filter(
+                (p) =>
+                  p &&
+                  Number.isFinite(p.p) &&
+                  Number.isFinite(p.calibrated)
+              )
+              .sort((a, b) => a.p - b.p)
+          : [];
+        if (points.length >= 2) maps[row.map_key] = { points };
+      }
+      overrideMaps = maps;
+      overrideLoadedAt = Date.now();
+      lastOverrideError = null;
+    } catch (e: any) {
+      lastOverrideError = e?.message || String(e);
+    } finally {
+      overrideLoadPromise = null;
+    }
+  })();
+
+  return overrideLoadPromise;
+}
+
+/** Test hook: clear cached overrides. */
+export function resetCalibrationOverridesForTests(): void {
+  overrideMaps = null;
+  overrideLoadedAt = 0;
+  overrideLoadPromise = null;
+  lastOverrideError = null;
+}
+
+/** Lookup order: DB champion override → built-in constant → fallback. */
+function lookupMap(key: string): CalibrationMap | undefined {
+  return overrideMaps?.[key] ?? CALIBRATION_MAPS[key];
 }

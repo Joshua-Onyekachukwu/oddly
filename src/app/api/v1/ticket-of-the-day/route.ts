@@ -236,6 +236,10 @@ export async function GET(request: NextRequest) {
         return internalError("Failed to load fixtures");
       }
 
+      // Load DB-fitted calibration champions before the sync selector runs.
+      const { primeCalibrationOverrides } = await import("@/lib/models/calibration");
+      await primeCalibrationOverrides();
+
       const selection = selectDailyTicket(bundle.candidates);
 
       const legs: DailyTicketLeg[] =

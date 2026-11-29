@@ -59,6 +59,7 @@ import {
   normalizeSelection,
   QualifiedPickInput,
 } from "@/lib/predictions/qualified-picks";
+import { primeCalibrationOverrides } from "@/lib/models/calibration";
 
 const DEFAULT_WINDOW_HOURS = 72;
 const MAX_WINDOW_HOURS = 168;
@@ -135,6 +136,9 @@ export async function GET(request: NextRequest) {
         sourceId: p.id,
       });
     }
+
+    // Load DB-fitted calibration champions before the sync selector runs.
+    await primeCalibrationOverrides();
 
     const { tiers, stats } = selectQualifiedPicks(inputs);
 
