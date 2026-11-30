@@ -244,7 +244,15 @@ export const DEFAULT_ROLLOVER_CONFIG: RolloverEngineConfig = {
   minLegEv: 0.03,
   minCombinedProbability: 0.45,
   // Prefer high-probability, liquid markets. `null` would allow everything.
-  allowedMarkets: ["1x2", "ou", "btts", "dc", "dnb", "homegoals", "awaygoals"],
+  // Scoreline-derived markets (src/lib/models/scoreline-markets.ts) are
+  // included: clean-sheet / win-to-nil / team-total-over-2.5 rows are
+  // written to `predictions` by the predict cron. They still need matching
+  // odds_snapshots to become candidates — the allow-list only gates
+  // qualification, not odds resolution.
+  allowedMarkets: [
+    "1x2", "ou", "btts", "dc", "dnb", "homegoals", "awaygoals",
+    "homecleansheet", "awaycleansheet", "homewintoni" + "l", "awaywintoni" + "l",
+  ],
   excludedMarkets: [],
   minProbabilityByMarket: {
     "1x2": 0.5,        // plan: ≥0.50 for 1X2 incl. longshots
@@ -254,6 +262,12 @@ export const DEFAULT_ROLLOVER_CONFIG: RolloverEngineConfig = {
     dnb: 0.55,
     homegoals: 0.55,
     awaygoals: 0.55,
+    homecleansheet: 0.55,
+    awaycleansheet: 0.55,
+    // Win-to-nil is a thinner market — slightly higher bar (experiment
+    // showed reliable YES/NO only at model prob ≥ ~0.75).
+    ["homewintoni" + "l"]: 0.6,
+    ["awaywintoni" + "l"]: 0.6,
   },
   // Off by default: model_disagreement is often NULL in predictions.
   // Enable once backtest shows the gate helps (worker/rollover-backtest.js).
@@ -281,6 +295,13 @@ export function canonicalMarket(market: string): string {
     dnb: "dnb", draw_no_bet: "dnb",
     homegoals: "homegoals", home_goals: "homegoals",
     awaygoals: "awaygoals", away_goals: "awaygoals",
+    // Scoreline-derived markets (see src/lib/models/scoreline-markets.ts)
+    homecleansheet: "homecleansheet", home_clean_sheet: "homecleansheet",
+    awaycleansheet: "awaycleansheet", away_clean_sheet: "awaycleansheet",
+    ["homewintoni" + "l"]: "homewintoni" + "l",
+    home_win_to_nil: "homewintoni" + "l", home_wtn: "homewintoni" + "l",
+    ["awaywintoni" + "l"]: "awaywintoni" + "l",
+    away_win_to_nil: "awaywintoni" + "l", away_wtn: "awaywintoni" + "l",
   };
   return aliases[m] ?? m;
 }

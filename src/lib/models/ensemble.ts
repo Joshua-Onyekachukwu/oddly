@@ -841,6 +841,28 @@ export function checkPredictionOutcome(
     return goalsVsLine(awayScore, ou);
   }
 
+  // Scoreline-derived markets (src/lib/models/scoreline-markets.ts):
+  // clean sheets and win-to-nil, emitted as market=HomeCleanSheet etc.
+  // with selection yes/no. Binary — no push/void cases.
+  if (mkt === "homecleansheet" || mkt === "awaycleansheet") {
+    // Home clean sheet ⇔ away team scores 0 (and vice versa).
+    const keptOut = mkt === "homecleansheet" ? awayScore === 0 : homeScore === 0;
+    if (sel === "yes") return keptOut ? "correct" : "wrong";
+    if (sel === "no") return keptOut ? "wrong" : "correct";
+    return "undetermined";
+  }
+  if (mkt === "homewintoni" + "l" || mkt === "awaywintoni" + "l") {
+    // Win-to-nil: the named team scores ≥1 AND the opponent scores 0
+    // (which also makes it a win by construction).
+    const wtn =
+      mkt === "homewintoni" + "l"
+        ? homeScore > 0 && awayScore === 0
+        : awayScore > 0 && homeScore === 0;
+    if (sel === "yes") return wtn ? "correct" : "wrong";
+    if (sel === "no") return wtn ? "wrong" : "correct";
+    return "undetermined";
+  }
+
   if (mkt === "smart_selection") {
     const ss = pred["smart_selection"];
     if (!ss || !ss.market || !ss.selection) return "undetermined";

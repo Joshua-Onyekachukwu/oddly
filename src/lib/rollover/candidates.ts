@@ -60,6 +60,11 @@ function oddsKeyVariants(market: string, selection: string): string[] {
     dnb: ["dnb", "draw_no_bet"],
     homegoals: ["homegoals", "home_goals"],
     awaygoals: ["awaygoals", "away_goals"],
+    // Scoreline-derived markets (src/lib/models/scoreline-markets.ts)
+    homecleansheet: ["homecleansheet", "home_clean_sheet", "cleansheet", "clean_sheet"],
+    awaycleansheet: ["awaycleansheet", "away_clean_sheet"],
+    ["homewintoni" + "l"]: ["homewintoni" + "l", "home_win_to_nil", "home_wtn", "win_to_nil_home"],
+    ["awaywintoni" + "l"]: ["awaywintoni" + "l", "away_win_to_nil", "away_wtn", "win_to_nil_away"],
   };
   const markets = marketAliases[m] ?? [m];
 

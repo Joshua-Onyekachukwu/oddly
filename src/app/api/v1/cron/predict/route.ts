@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { predictMatchEnsemble, resetBatchCaches, buildTeamHistoryMaps, getH2HStats } from "@/lib/models/ensemble";
+import { deriveScorelineMarkets } from "@/lib/models/scoreline-markets";
 import { syncEnsembleRecommendations } from "@/lib/recommendations/ensemble";
 import { getInjuryFeaturesForPrediction } from "@/lib/injury/feature-engineering";
 import {
@@ -240,6 +241,49 @@ async function runPredictionPipeline(): Promise<{
           confidence_tier: confidenceTier,
           // data_quality_score column is 0-100 int in this schema
           // (seed.sql / nvidia engine convention); full breakdown in jsonb.
+          data_quality_score: dataQuality ? Math.round(dataQuality.score * 100) : null,
+          data_quality_breakdown: dataQuality,
+        });
+      }
+
+      // Scoreline-derived markets: Poisson grid marginals computed from the
+      // same home/away goal lambdas the goals model produced (validated in
+      // scripts/experiments/run-scoreline-markets.js). Emits only markets
+      // NOT already present in result.markets (HomeGoals/AwayGoals
+      // over_2.5, HomeCleanSheet/AwayCleanSheet, HomeWinToNil/AwayWinToNil)
+      // so the (fixture, market, selection) unique constraint is safe.
+      const scorelineVersion = `${result.modelVersion}+scoreline`;
+      for (const sp of deriveScorelineMarkets(
+        result.models?.goals?.homeLambda,
+        result.models?.goals?.awayLambda
+      )) {
+        const baseTier = probabilityTier(sp.probability);
+        const confidenceTier = dataQuality
+          ? applyDataQualityToTier(baseTier, dataQuality)
+          : "LOW";
+        predictions.push({
+          fixture_id: fixture.id,
+          market: sp.market,
+          selection: sp.selection,
+          model_probability: Math.round(sp.probability * 10000) / 10000,
+          model_version: scorelineVersion,
+          input_snapshot: inputSnapshot,
+          feature_snapshot: result.featureSnapshot ?? null,
+          ensemble_outputs: result.ensembleOutputs ?? null,
+          features_used: result.featuresUsed ?? null,
+          market_odds_snapshot: result.marketOddsSnapshot ?? null,
+          sub_model_probabilities: {
+            home: result.models?.oneXtwo?.home ?? null,
+            draw: result.models?.oneXtwo?.draw ?? null,
+            away: result.models?.oneXtwo?.away ?? null,
+            over25: result.models?.goals?.over25 ?? null,
+            bttsYes: result.models?.btts?.bttsYes ?? null,
+            expectedGoals: result.models?.goals?.expectedGoals ?? null,
+          },
+          feature_version: "ensemble-v1",
+          injury_features_used: injuryFeatures,
+          injury_snapshot_date: injuryFeatures ? now.toISOString() : null,
+          confidence_tier: confidenceTier,
           data_quality_score: dataQuality ? Math.round(dataQuality.score * 100) : null,
           data_quality_breakdown: dataQuality,
         });

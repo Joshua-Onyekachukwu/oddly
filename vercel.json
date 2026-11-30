@@ -29,6 +29,10 @@
       "schedule": "0 4 * * 1"
     },
     {
+      "path": "/api/v1/cron/verify-fixtures",
+      "schedule": "0 5 * * 1"
+    },
+    {
       "path": "/api/v1/cron/validate",
       "schedule": "0 5 * * *"
     }

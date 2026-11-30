@@ -59,6 +59,7 @@ const Footer: React.FC<FooterProps> = ({ stats }) => {
             </h4>
             <ul className="space-y-[12px]">
               {[
+                { label: "Track Record", href: "/track-record" },
                 { label: "FAQ", href: "/#faq" },
                 { label: "Getting Started", href: "/signup" },
               ].map((item) => (
