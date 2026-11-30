@@ -27,6 +27,9 @@ const PAGE_TITLES: Record<string, string> = {
   "/notifications": "Notifications",
   "/notifications/preferences": "Notification Preferences",
   "/settings": "Settings",
+  "/competitions": "Competitions",
+  "/teams": "Teams",
+  "/players": "Players",
 };
 
 const Header: React.FC<HeaderProps> = ({ toggleActive }) => {
@@ -50,6 +53,8 @@ const Header: React.FC<HeaderProps> = ({ toggleActive }) => {
     if (best) return PAGE_TITLES[best];
     // Dynamic detail pages not in the map
     if (pathname.startsWith("/matches/")) return "Match Details";
+    if (pathname.startsWith("/teams/")) return "Team Details";
+    if (pathname.startsWith("/competitions/")) return "Competition Details";
     return "Dashboard";
   }, [pathname]);
 

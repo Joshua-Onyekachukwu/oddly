@@ -45,6 +45,7 @@ export default function CompetitionsPage() {
             .from("fixtures")
             .select("league_id, kickoff_time, status")
             .gte("kickoff_time", new Date().toISOString().split("T")[0] + "T00:00:00Z")
+            .lte("kickoff_time", new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString())
             .in("status", ["scheduled", "live", "halftime"])
             .limit(10000),
         ]);

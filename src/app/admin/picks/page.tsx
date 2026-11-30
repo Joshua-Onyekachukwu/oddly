@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { PageHeader, Badge } from "@/components/ui";
+import { PageHeader, Badge, Card, CardHeader } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 
 /* ─── Types ──────────────────────────────────────────────── */
@@ -94,42 +94,6 @@ interface PicksData {
 }
 
 /* ─── Small UI atoms ─────────────────────────────────────── */
-
-function Card({
-  children,
-  className = "",
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={`bg-white rounded-[14px] border border-gray-100 ${className}`}>
-      {children}
-    </div>
-  );
-}
-
-function CardHeader({
-  title,
-  description,
-  action,
-}: {
-  title: string;
-  description?: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="px-[20px] py-[16px] border-b border-gray-50 flex items-center justify-between">
-      <div>
-        <h3 className="text-[14px] font-semibold text-[#0A0F1C]">{title}</h3>
-        {description && (
-          <p className="text-[11px] text-gray-400 mt-[2px]">{description}</p>
-        )}
-      </div>
-      {action}
-    </div>
-  );
-}
 
 function StatBox({
   label,
@@ -334,7 +298,7 @@ export default function AdminPicksPage() {
           title="One Game Pick"
           description="Today's single best prediction with CLV analysis and lineup data."
         />
-        <Card className="p-[40px] text-center">
+        <Card padding="none" className="p-[40px] text-center">
           <i className="ri-error-warning-line text-[36px] text-red-400 block mb-[8px]" />
           <p className="text-[14px] font-semibold text-red-600 mb-[4px]">Failed to load picks</p>
           <p className="text-[12px] text-gray-400">{error}</p>
@@ -390,7 +354,7 @@ export default function AdminPicksPage() {
 
       {/* ─── HERO: Today's ONE GAME PICK ──────────────────── */}
       {pick ? (
-        <Card className="mb-[20px] overflow-hidden">
+        <Card padding="none" className="mb-[20px] overflow-hidden">
           <div className="bg-gradient-to-r from-[#0A0F1C] to-[#1B2A4A] px-[24px] py-[20px]">
             <div className="flex items-center justify-between mb-[12px]">
               <div className="flex items-center gap-[10px]">
@@ -543,7 +507,7 @@ export default function AdminPicksPage() {
           </div>
         </Card>
       ) : (
-        <Card className="mb-[20px] p-[40px] text-center">
+        <Card padding="none" className="mb-[20px] p-[40px] text-center">
           <i className="ri-moon-line text-[36px] text-gray-300 block mb-[8px]" />
           <p className="text-[14px] font-semibold text-gray-500 mb-[4px]">No picks today</p>
           <p className="text-[12px] text-gray-400">

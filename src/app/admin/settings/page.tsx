@@ -23,8 +23,8 @@ export default function AdminSettingsPage() {
   return (
     <div>
       <PageHeader
-        title="System Settings"
-        description="API integrations and system configuration. Secrets are managed via environment variables."
+        title="System Info"
+        description="API integrations and system details. Secrets are managed via environment variables."
       />
 
       {/* API Providers */}

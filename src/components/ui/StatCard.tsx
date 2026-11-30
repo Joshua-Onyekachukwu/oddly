@@ -2,10 +2,11 @@ import React from "react";
 
 interface StatCardProps {
   label: string;
-  value: string;
+  value: string | number;
   icon?: string;
   change?: number;
   changeLabel?: string;
+  subtitle?: string;
   color?: string;
   className?: string;
 }
@@ -16,6 +17,7 @@ export function StatCard({
   icon,
   change,
   changeLabel,
+  subtitle,
   color = "bg-gray-50 text-gray-600",
   className = "",
 }: StatCardProps) {
@@ -40,6 +42,9 @@ export function StatCard({
         <span className="block text-[24px] font-mono-data font-bold text-[#0A0F1C] tabular-nums">
           {value}
         </span>
+        {subtitle && (
+          <p className="text-[11px] text-gray-400 mt-[4px]">{subtitle}</p>
+        )}
       {change !== undefined && (
             <div className="flex items-center gap-[4px] mt-[4px]">
               <span

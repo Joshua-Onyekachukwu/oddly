@@ -3,113 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useLiveStats, useSettlementFeed, useValuePicksLive, useMarketAccuracy, usePredictionStats } from "@/hooks/useSupabaseRealtime";
 import { createClient } from "@/lib/supabase/client";
-
-// ─── Inline UI Components ──────────────────────────────────────
-
-function StatCard({
-  label,
-  value,
-  icon,
-  color = "bg-blue-50 text-blue-600",
-  subtitle,
-  trend,
-}: {
-  label: string;
-  value: string | number;
-  icon: string;
-  color?: string;
-  subtitle?: string;
-  trend?: "up" | "down" | "stable";
-}) {
-  return (
-    <div className="bg-white rounded-[14px] border border-gray-100 p-[16px]">
-      <div className="flex items-center gap-[10px] mb-[8px]">
-        <div className={`w-[32px] h-[32px] rounded-[10px] flex items-center justify-center ${color}`}>
-          <i className={`${icon} text-[16px]`} />
-        </div>
-        <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-          {label}
-        </span>
-      </div>
-      <div className="text-[28px] font-bold font-mono tabular-nums text-[#0A0F1C] leading-none">
-        {value}
-      </div>
-      {subtitle && (
-        <div className="flex items-center gap-[4px] mt-[4px]">
-          {trend && (
-            <i
-              className={`text-[10px] ${
-                trend === "up"
-                  ? "ri-arrow-up-line text-green-500"
-                  : trend === "down"
-                    ? "ri-arrow-down-line text-red-500"
-                    : "ri-subtract-line text-gray-400"
-              }`}
-            />
-          )}
-          <p className="text-[11px] text-gray-400">{subtitle}</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Card({
-  children,
-  className = "",
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={`bg-white rounded-[14px] border border-gray-100 ${className}`}>
-      {children}
-    </div>
-  );
-}
-
-function CardHeader({
-  title,
-  description,
-  action,
-}: {
-  title: string;
-  description?: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="px-[20px] py-[16px] border-b border-gray-50 flex items-center justify-between">
-      <div>
-        <h3 className="text-[14px] font-semibold text-[#0A0F1C]">{title}</h3>
-        {description && (
-          <p className="text-[11px] text-gray-400 mt-[2px]">{description}</p>
-        )}
-      </div>
-      {action}
-    </div>
-  );
-}
-
-function Badge({
-  children,
-  variant = "default",
-}: {
-  children: React.ReactNode;
-  variant?: "success" | "danger" | "warning" | "default" | "info";
-}) {
-  const colors = {
-    success: "bg-green-50 text-green-600",
-    danger: "bg-red-50 text-red-600",
-    warning: "bg-amber-50 text-amber-600",
-    info: "bg-blue-50 text-blue-600",
-    default: "bg-gray-100 text-gray-600",
-  };
-  return (
-    <span className={`text-[10px] font-bold px-[8px] py-[3px] rounded-full ${colors[variant]}`}>
-      {children}
-    </span>
-  );
-}
+import { StatCard, Card, CardHeader, Badge } from "@/components/ui";
 
 // ─── Migration Status Data ──────────────────────────────────────
 
@@ -191,7 +85,7 @@ export default function ConvexHealthPage() {
   );
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>

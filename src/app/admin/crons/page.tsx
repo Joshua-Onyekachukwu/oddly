@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { ErrorBoundary } from "@/components/ui";
+import { ErrorBoundary, StatCard, Badge } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 
 /* ─── Types ──────────────────────────────────────────────── */
@@ -45,59 +45,21 @@ interface CronData {
 
 /* ─── Helpers ────────────────────────────────────────────── */
 
-function StatusBadge({ status }: { status: string }) {
-  const colors: Record<string, string> = {
-    SUCCESS: "bg-green-100 text-green-700",
-    RUNNING: "bg-blue-100 text-blue-700",
-    FAILED: "bg-red-100 text-red-700",
-    WARNING: "bg-amber-100 text-amber-700",
-    SKIPPED: "bg-gray-100 text-gray-500",
-    NEVER_RUN: "bg-gray-100 text-gray-400",
-  };
-  const icons: Record<string, string> = {
-    SUCCESS: "✓",
-    RUNNING: "↻",
-    FAILED: "✗",
-    WARNING: "⚠",
-    SKIPPED: "—",
-    NEVER_RUN: "?",
-  };
-  return (
-    <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${colors[status] || colors.NEVER_RUN}`}
-    >
-      {icons[status] || "?"} {status.replace("_", " ")}
-    </span>
-  );
-}
+const CRON_STATUS_META: Record<string, { variant: "success" | "info" | "danger" | "warning" | "default"; icon: string }> = {
+  SUCCESS: { variant: "success", icon: "✓" },
+  RUNNING: { variant: "info", icon: "↻" },
+  FAILED: { variant: "danger", icon: "✗" },
+  WARNING: { variant: "warning", icon: "⚠" },
+  SKIPPED: { variant: "default", icon: "—" },
+  NEVER_RUN: { variant: "default", icon: "?" },
+};
 
-function StatCard({
-  label,
-  value,
-  icon,
-  color = "bg-blue-50 text-blue-600",
-}: {
-  label: string;
-  value: string | number;
-  icon: string;
-  color?: string;
-}) {
+function StatusBadge({ status }: { status: string }) {
+  const meta = CRON_STATUS_META[status] || CRON_STATUS_META.NEVER_RUN;
   return (
-    <div className="bg-white rounded-[14px] border border-gray-100 p-[16px]">
-      <div className="flex items-center gap-[10px] mb-[8px]">
-        <div
-          className={`w-[32px] h-[32px] rounded-[10px] flex items-center justify-center ${color}`}
-        >
-          <i className={`${icon} text-[16px]`} />
-        </div>
-        <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-          {label}
-        </span>
-      </div>
-      <div className="text-[28px] font-bold font-mono tabular-nums text-[#0A0F1C] leading-none">
-        {value}
-      </div>
-    </div>
+    <Badge variant={meta.variant} size="sm">
+      {meta.icon} {status.replace("_", " ")}
+    </Badge>
   );
 }
 
@@ -158,7 +120,7 @@ export default function CronsPage() {
 
   if (loading && !data) {
     return (
-      <div className="p-8 max-w-7xl mx-auto">
+      <div className="max-w-7xl mx-auto">
         <div className="animate-pulse space-y-4">
           <div className="h-8 w-48 bg-gray-100 rounded" />
           <div className="grid grid-cols-4 gap-4">
@@ -173,7 +135,7 @@ export default function CronsPage() {
 
   return (
     <ErrorBoundary>
-      <div className="p-8 max-w-7xl mx-auto space-y-6">
+      <div className="max-w-7xl mx-auto space-y-6">
         {/* Header */}
       <div className="flex items-start justify-between">
         <div>

@@ -70,14 +70,26 @@ export default function AdminDashboardPage() {
       pendingBets: activeBets.count || 0,
     });
 
-    const { data: recent, error: recentError } = await supabase
-      .from("admin_activity_log")
-      .select("*, profiles(display_name)")
-      .order("created_at", { ascending: false })
-      .limit(10);
-
-    if (recent) setActivities(recent as any);
-    if (recentError) setError("Activity log is restricted to service role — admin audit entries are not readable from the client.");
+    // admin_activity_log is service-role-only (RLS) — read via the
+    // admin API which enforces requireAdmin server-side.
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        const res = await fetch("/api/v1/admin/activity?limit=10", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        const body = await res.json();
+        if (res.ok && body.success) {
+          setActivities(body.data as RecentActivity[]);
+        } else {
+          setError("Activity log unavailable — admin API rejected the request.");
+        }
+      } else {
+        setError("Activity log unavailable — no session token.");
+      }
+    } catch {
+      setError("Activity log unavailable.");
+    }
     setLoading(false);
   }, []);
 

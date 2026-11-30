@@ -3,57 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useLiveStats, useSettlementFeed } from "@/hooks/useSupabaseRealtime";
 import { createClient } from "@/lib/supabase/client";
-
-// ─── UI Components ──────────────────────────────────────────
-
-function StatCard({
-  label,
-  value,
-  icon,
-  color = "bg-blue-50 text-blue-600",
-  subtitle,
-}: {
-  label: string;
-  value: string | number;
-  icon: string;
-  color?: string;
-  subtitle?: string;
-}) {
-  return (
-    <div className="bg-white rounded-[14px] border border-gray-100 p-[16px]">
-      <div className="flex items-center gap-[10px] mb-[8px]">
-        <div className={`w-[32px] h-[32px] rounded-[10px] flex items-center justify-center ${color}`}>
-          <i className={`${icon} text-[16px]`} />
-        </div>
-        <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{label}</span>
-      </div>
-      <div className="text-[28px] font-bold font-mono tabular-nums text-[#0A0F1C] leading-none">{value}</div>
-      {subtitle && <p className="text-[11px] text-gray-400 mt-[4px]">{subtitle}</p>}
-    </div>
-  );
-}
-
-function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={`bg-white rounded-[14px] border border-gray-100 ${className}`}>{children}</div>;
-}
-
-function CardHeader({ title, description }: { title: string; description?: string }) {
-  return (
-    <div className="px-[20px] py-[16px] border-b border-gray-50">
-      <h3 className="text-[14px] font-semibold text-[#0A0F1C]">{title}</h3>
-      {description && <p className="text-[11px] text-gray-400 mt-[2px]">{description}</p>}
-    </div>
-  );
-}
-
-function Badge({ children, variant = "default" }: { children: React.ReactNode; variant?: "success" | "danger" | "default" }) {
-  const colors = { success: "bg-green-50 text-green-600", danger: "bg-red-50 text-red-600", default: "bg-gray-100 text-gray-600" };
-  return <span className={`text-[10px] font-bold px-[8px] py-[3px] rounded-full ${colors[variant]}`}>{children}</span>;
-}
-
-function Skeleton({ className = "" }: { className?: string }) {
-  return <div className={`bg-gray-100 rounded-[8px] animate-pulse ${className}`} />;
-}
+import { StatCard, Card, CardHeader, Badge, Skeleton } from "@/components/ui";
 
 // ─── Types ──────────────────────────────────────────────────
 

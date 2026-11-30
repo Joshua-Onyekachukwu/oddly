@@ -11,18 +11,25 @@ export default function AdminLayoutClient({
 }: {
   children: React.ReactNode;
 }) {
-  const { session, loading: authLoading } = useAuth();
+  const { session, profile, loading: authLoading } = useAuth();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Redirect to login if not authenticated
-  React.useEffect(() => {
-    if (!authLoading && !session) {
-      router.push("/login?redirect=/admin");
-    }
-  }, [session, authLoading, router]);
+  const isAdmin = profile?.role === "admin";
 
-  if (authLoading) {
+  // Redirect to login if not authenticated; bounce non-admins home.
+  // (Admin APIs enforce requireAdmin server-side regardless — this is
+  // the UX guard so non-admins never see the admin shell.)
+  React.useEffect(() => {
+    if (authLoading) return;
+    if (!session) {
+      router.push("/login?redirect=/admin");
+    } else if (profile && !isAdmin) {
+      router.replace("/");
+    }
+  }, [session, profile, isAdmin, authLoading, router]);
+
+  if (authLoading || (session && !profile)) {
     return (
       <div className="min-h-screen bg-[#F8F9FC] flex items-center justify-center">
         <div className="flex flex-col items-center gap-[12px]">
@@ -34,6 +41,16 @@ export default function AdminLayoutClient({
   }
 
   if (!session) return null;
+  if (!isAdmin) {
+    return (
+      <div className="min-h-screen bg-[#F8F9FC] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-[12px]">
+          <span className="text-[15px] font-semibold text-gray-700">Admin access required</span>
+          <span className="text-[13px] text-gray-400">Redirecting…</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F8F9FC]">

@@ -16,7 +16,7 @@ export function EmptyState({
   className = "",
 }: EmptyStateProps) {
   return (
-    <div className={`text-center py-[48px] bg-white rounded-[12px] border border-gray-100 ${className}`}>
+    <div className={`text-center py-[48px] bg-white rounded-[14px] border border-gray-100 ${className}`}>
       <div className="inline-flex items-center justify-center w-[48px] h-[48px] rounded-[12px] bg-gray-50 mb-[12px]">
         <i className={`${icon} text-[22px] text-gray-300`} />
       </div>

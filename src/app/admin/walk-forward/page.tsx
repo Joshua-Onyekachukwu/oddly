@@ -1,12 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
 
 interface ValidationMetrics {
   accuracy: number;
@@ -62,18 +57,46 @@ export default function WalkForwardPage() {
   const [lastValidationRun, setLastValidationRun] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Supabase client created inside the component (not at module scope)
+  const supabase = useMemo(
+    () =>
+      createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      ),
+    []
+  );
+
   useEffect(() => {
     loadMetrics();
-    // Refresh every 5 minutes
-    const interval = setInterval(loadMetrics, 5 * 60 * 1000);
-    return () => clearInterval(interval);
+    // Refresh every 5 minutes — paused while the tab is hidden
+    let interval: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (!interval) interval = setInterval(loadMetrics, 5 * 60 * 1000);
+    };
+    const stop = () => {
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) stop();
+      else start();
+    };
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, []);
 
   async function loadMetrics() {
     setLoading(true);
     
     try {
-      // Load validation results from file (simulated)
+      // Load validation results computed from settled predictions + fixture scores
       const validationData = await loadValidationResults();
       setValidationResult(validationData);
       
@@ -430,7 +453,7 @@ export default function WalkForwardPage() {
 
   if (loading) {
     return (
-      <div className="p-8 max-w-7xl mx-auto">
+      <div className="max-w-7xl mx-auto">
         <div className="animate-pulse">
             <div className="h-8 bg-gray-200 rounded w-1/4 mb-8"></div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
@@ -444,7 +467,7 @@ export default function WalkForwardPage() {
   }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto">
+    <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8 flex justify-between items-center">
           <div>

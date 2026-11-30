@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { ErrorBoundary } from "@/components/ui";
+import { ErrorBoundary, Badge } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 
 /* ─── Types ──────────────────────────────────────────────── */
@@ -70,20 +70,6 @@ function ScoreRing({ score, label, color }: { score: number; label: string; colo
   );
 }
 
-function Badge({ variant, children }: { variant: "success" | "warning" | "danger" | "neutral"; children: React.ReactNode }) {
-  const colors = {
-    success: "bg-green-50 text-green-700 border-green-200",
-    warning: "bg-amber-50 text-amber-700 border-amber-200",
-    danger: "bg-red-50 text-red-700 border-red-200",
-    neutral: "bg-gray-50 text-gray-600 border-gray-200",
-  };
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${colors[variant]}`}>
-      {children}
-    </span>
-  );
-}
-
 /* ─── Page ───────────────────────────────────────────────── */
 
 export default function SecurityPage() {
@@ -124,7 +110,7 @@ export default function SecurityPage() {
 
   if (loading) {
     return (
-      <div className="p-8 max-w-7xl mx-auto">
+      <div className="max-w-7xl mx-auto">
         <div className="animate-pulse space-y-4">
           <div className="h-8 bg-gray-100 rounded w-48" />
           <div className="h-32 bg-gray-100 rounded" />
@@ -135,8 +121,8 @@ export default function SecurityPage() {
 
   if (!data) {
     return (
-      <div className="p-8 max-w-7xl mx-auto">
-        <div className="bg-red-50 border border-red-200 rounded-xl p-6">
+      <div className="max-w-7xl mx-auto">
+        <div className="bg-red-50 border border-red-200 rounded-[14px] p-6">
           <h2 className="text-red-800 font-semibold">Security Audit Failed</h2>
           <p className="text-red-600 text-sm mt-1">{error || "No data"}</p>
           <button
@@ -154,7 +140,7 @@ export default function SecurityPage() {
 
   return (
     <ErrorBoundary>
-      <div className="p-8 max-w-7xl mx-auto space-y-6">
+      <div className="max-w-7xl mx-auto space-y-6">
         {/* Header */}
       <div className="flex items-start justify-between">
         <div>
@@ -184,16 +170,16 @@ export default function SecurityPage() {
 
       {/* Score Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white rounded-xl border border-gray-100 p-5 text-center">
+        <div className="bg-white rounded-[14px] border border-gray-100 p-5 text-center">
           <ScoreRing score={summary.overallScore} label="Overall" color={summary.overallScore >= 90 ? "#22c55e" : summary.overallScore >= 70 ? "#D97706" : "#EF4444"} />
         </div>
-        <div className="bg-white rounded-xl border border-gray-100 p-5 text-center">
+        <div className="bg-white rounded-[14px] border border-gray-100 p-5 text-center">
           <ScoreRing score={summary.authScore} label="Auth Coverage" color={summary.authScore >= 90 ? "#22c55e" : "#D97706"} />
         </div>
-        <div className="bg-white rounded-xl border border-gray-100 p-5 text-center">
+        <div className="bg-white rounded-[14px] border border-gray-100 p-5 text-center">
           <ScoreRing score={summary.rlsScore} label="RLS Coverage" color={summary.rlsScore >= 90 ? "#22c55e" : "#D97706"} />
         </div>
-        <div className="bg-white rounded-xl border border-gray-100 p-5 flex flex-col items-center justify-center gap-3">
+        <div className="bg-white rounded-[14px] border border-gray-100 p-5 flex flex-col items-center justify-center gap-3">
           <div className="text-[28px] font-bold font-mono text-[#0A0F1C]">{summary.rateLimitedRoutes}</div>
           <span className="text-[11px] text-gray-400">Rate-Limited Endpoints</span>
         </div>
@@ -201,7 +187,7 @@ export default function SecurityPage() {
 
       {/* Alerts */}
       {summary.unauthedCount > 0 && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+        <div className="bg-red-50 border border-red-200 rounded-[14px] p-4">
           <div className="flex items-center gap-2 mb-2">
             <i className="ri-error-warning-line text-red-500" />
             <span className="text-[13px] font-semibold text-red-800">
@@ -217,7 +203,7 @@ export default function SecurityPage() {
       )}
 
       {tablesPubliclyReadable.length > 0 && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+        <div className="bg-red-50 border border-red-200 rounded-[14px] p-4">
           <div className="flex items-center gap-2 mb-2">
             <i className="ri-error-warning-line text-red-500" />
             <span className="text-[13px] font-semibold text-red-800">
@@ -233,7 +219,7 @@ export default function SecurityPage() {
       )}
 
       {tablesWithoutRls.length > 0 && tablesPubliclyReadable.length === 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+        <div className="bg-amber-50 border border-amber-200 rounded-[14px] p-4">
           <div className="flex items-center gap-2 mb-2">
             <i className="ri-shield-line text-amber-500" />
             <span className="text-[13px] font-semibold text-amber-800">
@@ -249,8 +235,8 @@ export default function SecurityPage() {
       )}
 
       {/* Auth Coverage Table */}
-      <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-100">
+      <div className="bg-white rounded-[14px] border border-gray-100 overflow-hidden">
+        <div className="px-[20px] py-[16px] border-b border-gray-100">
           <h2 className="text-[14px] font-semibold text-[#0A0F1C]">API Auth Coverage</h2>
           <p className="text-[11px] text-gray-400 mt-0.5">
             {summary.authedRoutes}/{summary.totalRoutes} endpoints authenticated
@@ -260,27 +246,27 @@ export default function SecurityPage() {
           <table className="w-full text-[12px]">
             <thead>
               <tr className="border-b border-gray-50">
-                <th className="text-left px-5 py-2.5 text-gray-400 font-medium">Route</th>
-                <th className="text-left px-3 py-2.5 text-gray-400 font-medium">Method</th>
-                <th className="text-left px-3 py-2.5 text-gray-400 font-medium">Auth</th>
-                <th className="text-left px-3 py-2.5 text-gray-400 font-medium">Rate Limited</th>
+                <th className="text-left px-[20px] py-[10px] text-gray-400 font-medium">Route</th>
+                <th className="text-left px-[12px] py-[10px] text-gray-400 font-medium">Method</th>
+                <th className="text-left px-[12px] py-[10px] text-gray-400 font-medium">Auth</th>
+                <th className="text-left px-[12px] py-[10px] text-gray-400 font-medium">Rate Limited</th>
               </tr>
             </thead>
             <tbody>
               {authCoverage.map((route, i) => (
                 <tr key={i} className="border-b border-gray-50 last:border-0 hover:bg-gray-50">
-                  <td className="px-5 py-2.5 font-mono text-[#0A0F1C]">{route.path}</td>
-                  <td className="px-3 py-2.5">
-                    <Badge variant={route.method === "POST" ? "warning" : "neutral"}>{route.method}</Badge>
+                  <td className="px-[20px] py-[10px] font-mono text-[#0A0F1C]">{route.path}</td>
+                  <td className="px-[12px] py-[10px]">
+                    <Badge variant={route.method === "POST" ? "warning" : "default"}>{route.method}</Badge>
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td className="px-[12px] py-[10px]">
                     {route.hasAuth ? (
                       <Badge variant="success">{route.authType}</Badge>
                     ) : (
                       <Badge variant="danger">NONE</Badge>
                     )}
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td className="px-[12px] py-[10px]">
                     {route.rateLimited ? (
                       <i className="ri-check-line text-green-500" />
                     ) : (
@@ -296,8 +282,8 @@ export default function SecurityPage() {
 
       {/* RLS Audit — Active Probing */}
       {rlsAudit.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-100">
+        <div className="bg-white rounded-[14px] border border-gray-100 overflow-hidden">
+          <div className="px-[20px] py-[16px] border-b border-gray-100">
             <h2 className="text-[14px] font-semibold text-[#0A0F1C]">RLS Audit — Active Probing</h2>
             <p className="text-[11px] text-gray-400 mt-0.5">
               Each sensitive table probed with anon key. {summary.tablesWithRLS}/{summary.totalTables} secure
@@ -307,17 +293,17 @@ export default function SecurityPage() {
             <table className="w-full text-[12px]">
               <thead>
                 <tr className="border-b border-gray-50">
-                  <th className="text-left px-5 py-2.5 text-gray-400 font-medium">Table</th>
-                  <th className="text-left px-3 py-2.5 text-gray-400 font-medium">Status</th>
-                  <th className="text-left px-3 py-2.5 text-gray-400 font-medium">Anon Access</th>
-                  <th className="text-left px-3 py-2.5 text-gray-400 font-medium">Policies</th>
+                  <th className="text-left px-[20px] py-[10px] text-gray-400 font-medium">Table</th>
+                  <th className="text-left px-[12px] py-[10px] text-gray-400 font-medium">Status</th>
+                  <th className="text-left px-[12px] py-[10px] text-gray-400 font-medium">Anon Access</th>
+                  <th className="text-left px-[12px] py-[10px] text-gray-400 font-medium">Policies</th>
                 </tr>
               </thead>
               <tbody>
                 {rlsAudit.map((table, i) => (
                   <tr key={i} className={`border-b border-gray-50 last:border-0 hover:bg-gray-50 ${table.status === "PUBLICLY_READABLE" ? "bg-red-50/50" : ""}`}>
-                    <td className="px-5 py-2.5 font-mono text-[#0A0F1C]">{table.table_name}</td>
-                    <td className="px-3 py-2.5">
+                    <td className="px-[20px] py-[10px] font-mono text-[#0A0F1C]">{table.table_name}</td>
+                    <td className="px-[12px] py-[10px]">
                       {table.status === "SECURE" ? (
                         <Badge variant="success">Secure</Badge>
                       ) : table.status === "PUBLICLY_READABLE" ? (
@@ -325,17 +311,17 @@ export default function SecurityPage() {
                       ) : table.status === "NO_RLS" ? (
                         <Badge variant="warning">No RLS</Badge>
                       ) : (
-                        <Badge variant="neutral">Unknown</Badge>
+                        <Badge variant="default">Unknown</Badge>
                       )}
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td className="px-[12px] py-[10px]">
                       {table.anon_readable ? (
                         <span className="text-red-600 font-medium">Yes</span>
                       ) : (
                         <span className="text-green-600">Blocked</span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 font-mono">{table.policy_count}</td>
+                    <td className="px-[12px] py-[10px] font-mono">{table.policy_count}</td>
                   </tr>
                 ))}
               </tbody>

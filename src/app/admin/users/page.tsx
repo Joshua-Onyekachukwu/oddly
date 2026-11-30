@@ -25,12 +25,17 @@ interface UserStats {
   free: number;
 }
 
+const PAGE_SIZE = 25;
+
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [stats, setStats] = useState<UserStats>({ total: 0, admins: 0, premium: 0, elite: 0, free: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState({ page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 1 });
   const [roleFilter, setRoleFilter] = useState<"all" | "user" | "admin">("all");
   const [tierFilter, setTierFilter] = useState<"all" | "free" | "premium" | "elite">("all");
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
@@ -54,7 +59,11 @@ export default function AdminUsersPage() {
 
       const headers = { Authorization: `Bearer ${session.access_token}` };
 
-      const params = new URLSearchParams({ pageSize: "100" });
+      const params = new URLSearchParams({
+        page: String(page),
+        pageSize: String(PAGE_SIZE),
+      });
+      if (debouncedSearch) params.set("search", debouncedSearch);
       if (roleFilter !== "all") params.set("role", roleFilter);
       if (tierFilter !== "all") params.set("subscription", tierFilter);
 
@@ -74,6 +83,14 @@ export default function AdminUsersPage() {
       }
 
       setUsers(usersJson.data || []);
+      if (usersJson.meta) {
+        setMeta({
+          page: usersJson.meta.page ?? page,
+          pageSize: usersJson.meta.pageSize ?? PAGE_SIZE,
+          total: usersJson.meta.total ?? 0,
+          totalPages: usersJson.meta.totalPages ?? 1,
+        });
+      }
 
       const metaTotal = async (res: Response) => {
         const json = await res.json().catch(() => ({}));
@@ -93,22 +110,22 @@ export default function AdminUsersPage() {
       setError(e?.message || "Failed to load users");
     }
     setLoading(false);
-  }, [roleFilter, tierFilter]);
+  }, [debouncedSearch, roleFilter, tierFilter, page]);
 
   useEffect(() => { fetchUsers(); }, [fetchUsers]);
+
+  // Debounce the search box so each keystroke doesn't hit the API
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [search]);
 
   useEffect(() => {
     setUserUpdateError(null);
   }, [selectedUser?.id]);
-
-  const filtered = users.filter((u) => {
-    if (!search) return true;
-    const s = search.toLowerCase();
-    return (
-      (u.display_name || "").toLowerCase().includes(s) ||
-      u.id.toLowerCase().includes(s)
-    );
-  });
 
   const updateUser = async (field: "role" | "subscription_tier", value: string) => {
     if (!selectedUser) return;
@@ -182,7 +199,7 @@ export default function AdminUsersPage() {
           {(["all", "user", "admin"] as const).map((r) => (
             <button
               key={r}
-              onClick={() => setRoleFilter(r)}
+              onClick={() => { setRoleFilter(r); setPage(1); }}
               className={`px-[12px] py-[6px] rounded-[8px] text-[12px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B2A4A]/30 ${
                 roleFilter === r
                   ? "bg-white text-[#0A0F1C] shadow-[0_1px_4px_rgba(0,0,0,0.06)]"
@@ -197,7 +214,7 @@ export default function AdminUsersPage() {
           {(["all", "free", "premium", "elite"] as const).map((t) => (
             <button
               key={t}
-              onClick={() => setTierFilter(t)}
+              onClick={() => { setTierFilter(t); setPage(1); }}
               className={`px-[12px] py-[6px] rounded-[8px] text-[12px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B2A4A]/30 ${
                 tierFilter === t
                   ? "bg-white text-[#0A0F1C] shadow-[0_1px_4px_rgba(0,0,0,0.06)]"
@@ -232,7 +249,7 @@ export default function AdminUsersPage() {
             <div key={i} className="h-[52px] bg-white rounded-[10px] animate-pulse" />
           ))}
         </div>
-      ) : filtered.length === 0 ? (
+      ) : users.length === 0 ? (
         <EmptyState
           icon="ri-user-line"
           title="No users found"
@@ -253,7 +270,7 @@ export default function AdminUsersPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((user) => (
+                {users.map((user) => (
                   <tr
                     key={user.id}
                     className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1B2A4A]/30"
@@ -332,9 +349,56 @@ export default function AdminUsersPage() {
             </table>
           </div>
           <div className="px-[16px] py-[10px] border-t border-gray-100 text-[11px] text-gray-400">
-            Showing {filtered.length} of {users.length} loaded users ({stats.total} total)
+            Showing {users.length} of {meta.total} users
           </div>
         </Card>
+      )}
+
+      {/* Pagination */}
+      {meta.totalPages > 1 && (
+        <div className="flex items-center justify-between mt-[12px]">
+          <span className="text-[11px] text-gray-400">
+            Page {meta.page} of {meta.totalPages}
+          </span>
+          <div className="flex items-center gap-[6px]">
+            <button
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+              aria-label="Previous page"
+              className="px-[10px] py-[5px] rounded-[8px] text-[11px] font-semibold bg-white border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B2A4A]/30"
+            >
+              <i className="ri-arrow-left-s-line" /> Prev
+            </button>
+            {(() => {
+              const total = meta.totalPages;
+              const start = Math.max(1, Math.min(page - 2, total - 4));
+              const nums = Array.from({ length: Math.min(5, total) }, (_, i) => start + i);
+              return nums.map((n) => (
+                <button
+                  key={n}
+                  onClick={() => setPage(n)}
+                  aria-label={`Page ${n}`}
+                  aria-current={n === page ? "page" : undefined}
+                  className={`w-[28px] h-[28px] rounded-[8px] text-[11px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B2A4A]/30 ${
+                    n === page
+                      ? "bg-[#1B2A4A] text-white"
+                      : "bg-white border border-gray-200 text-gray-500 hover:bg-gray-50"
+                  }`}
+                >
+                  {n}
+                </button>
+              ));
+            })()}
+            <button
+              onClick={() => setPage((p) => Math.min(meta.totalPages, p + 1))}
+              disabled={page >= meta.totalPages}
+              aria-label="Next page"
+              className="px-[10px] py-[5px] rounded-[8px] text-[11px] font-semibold bg-white border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B2A4A]/30"
+            >
+              Next <i className="ri-arrow-right-s-line" />
+            </button>
+          </div>
+        </div>
       )}
 
       {/* User Detail Drawer */}

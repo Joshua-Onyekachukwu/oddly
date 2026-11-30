@@ -44,7 +44,10 @@ export async function GET(request: NextRequest) {
       .select("*", { count: "exact" });
 
     if (search) {
-      query = query.or(`email.ilike.%${search}%,full_name.ilike.%${search}%`);
+      // profiles has display_name only — email lives in auth.users and
+      // isn't reachable via PostgREST. Searching a nonexistent column
+      // previously 500'd the whole endpoint.
+      query = query.ilike("display_name", `%${search}%`);
     }
     if (role) {
       query = query.eq("role", role as "user" | "admin");
@@ -53,11 +56,12 @@ export async function GET(request: NextRequest) {
       query = query.eq("subscription_tier", subscription as "free" | "premium" | "elite");
     }
 
-    // Map sortBy to actual column
+    // Map sortBy to actual column — profiles columns only.
     const columnMap: Record<string, string> = {
       created_at: "created_at",
-      email: "email",
-      name: "full_name",
+      name: "display_name",
+      role: "role",
+      subscription: "subscription_tier",
     };
     const sortColumn = columnMap[sortBy] || "created_at";
     query = query.order(sortColumn, { ascending: sortOrder === "asc" });
