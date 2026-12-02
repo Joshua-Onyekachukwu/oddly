@@ -156,6 +156,12 @@ export function calibrationSelection(market: string, selection?: string): string
   if (!s) return null;
   switch (market) {
     case "ou":
+    case "homegoals":
+    case "awaygoals":
+      // Team-total lines share the O/U calibration shape — live settled
+      // data shows raw probs badly overconfident at the top end, so
+      // these keys ("homegoals|over" etc.) are fitted by the weekly
+      // refit-calibration cron like ou|over/ou|under.
       if (s.startsWith("over")) return "over";
       if (s.startsWith("under")) return "under";
       return null;
