@@ -1,0 +1,1134 @@
+
+### counts_exact
+[
+ {
+  "t": "cron_runs",
+  "c": "19"
+ },
+ {
+  "t": "daily_tickets",
+  "c": "0"
+ },
+ {
+  "t": "elo_ratings",
+  "c": "0"
+ },
+ {
+  "t": "feature_importance",
+  "c": "0"
+ },
+ {
+  "t": "fixture_congestion",
+  "c": "150"
+ },
+ {
+  "t": "fixture_injury_features",
+  "c": "274"
+ },
+ {
+  "t": "fixture_weather",
+  "c": "0"
+ },
+ {
+  "t": "fixtures",
+  "c": "27474"
+ },
+ {
+  "t": "fixtures_finished",
+  "c": "27314"
+ },
+ {
+  "t": "fixtures_pending",
+  "c": "160"
+ },
+ {
+  "t": "historical_matches",
+  "c": "0"
+ },
+ {
+  "t": "injury_snapshots",
+  "c": "0"
+ },
+ {
+  "t": "league_draw_calibration",
+  "c": "0"
+ },
+ {
+  "t": "league_model_gates",
+  "c": "0"
+ },
+ {
+  "t": "league_model_params",
+  "c": "8"
+ },
+ {
+  "t": "leagues",
+  "c": "21"
+ },
+ {
+  "t": "match_features",
+  "c": "0"
+ },
+ {
+  "t": "model_performance",
+  "c": "0"
+ },
+ {
+  "t": "model_predictions",
+  "c": "0"
+ },
+ {
+  "t": "model_weight_config",
+  "c": "1"
+ },
+ {
+  "t": "odds_snapshots",
+  "c": "2376"
+ },
+ {
+  "t": "player_appearances",
+  "c": "113623"
+ },
+ {
+  "t": "player_availability",
+  "c": "64"
+ },
+ {
+  "t": "player_impact",
+  "c": "0"
+ },
+ {
+  "t": "player_importance",
+  "c": "3336"
+ },
+ {
+  "t": "players",
+  "c": "0"
+ },
+ {
+  "t": "prediction_history",
+  "c": "0"
+ },
+ {
+  "t": "predictions",
+  "c": "1846"
+ },
+ {
+  "t": "referee_feature_profiles",
+  "c": "113"
+ },
+ {
+  "t": "referee_profiles",
+  "c": "0"
+ },
+ {
+  "t": "settlement_events",
+  "c": "0"
+ },
+ {
+  "t": "team_feature_profiles",
+  "c": "443"
+ },
+ {
+  "t": "team_injury_features",
+  "c": "548"
+ },
+ {
+  "t": "team_managers",
+  "c": "0"
+ },
+ {
+  "t": "team_motivation",
+  "c": "328"
+ },
+ {
+  "t": "team_referee_stats",
+  "c": "0"
+ },
+ {
+  "t": "team_squad_depth",
+  "c": "155"
+ },
+ {
+  "t": "team_strengths",
+  "c": "0"
+ },
+ {
+  "t": "teams",
+  "c": "443"
+ },
+ {
+  "t": "validation_results",
+  "c": "0"
+ },
+ {
+  "t": "value_picks",
+  "c": "0"
+ },
+ {
+  "t": "xg_features",
+  "c": "87356"
+ }
+]
+
+### freshness
+[
+ {
+  "t": "daily_tickets",
+  "mx": null,
+  "max_ko": null
+ },
+ {
+  "t": "fixture_congestion",
+  "mx": "2026-11-28T11:55:35.809Z",
+  "max_ko": "2026-11-28T11:55:35.809Z"
+ },
+ {
+  "t": "fixture_injury_features",
+  "mx": "2026-11-28T11:47:09.205Z",
+  "max_ko": "2026-11-28T11:47:09.263Z"
+ },
+ {
+  "t": "fixture_weather",
+  "mx": null,
+  "max_ko": null
+ },
+ {
+  "t": "fixtures",
+  "mx": "2026-11-28T09:57:51.958Z",
+  "max_ko": "2026-12-09T20:00:00.000Z"
+ },
+ {
+  "t": "injury_snapshots",
+  "mx": null,
+  "max_ko": null
+ },
+ {
+  "t": "odds_snapshots",
+  "mx": "2026-11-28T11:46:04.819Z",
+  "max_ko": "2026-11-28T11:46:04.819Z"
+ },
+ {
+  "t": "player_appearances",
+  "mx": "2025-07-27T00:00:00.000Z",
+  "max_ko": "2026-11-28T00:20:54.271Z"
+ },
+ {
+  "t": "player_importance",
+  "mx": "2026-11-27T13:12:03.759Z",
+  "max_ko": "2026-11-27T13:12:03.759Z"
+ },
+ {
+  "t": "predictions",
+  "mx": "2026-11-28T09:59:06.187Z",
+  "max_ko": null
+ },
+ {
+  "t": "referee_feature_profiles",
+  "mx": "2026-11-27T08:48:53.914Z",
+  "max_ko": "2026-11-27T08:48:53.914Z"
+ },
+ {
+  "t": "team_feature_profiles",
+  "mx": "2026-11-28T00:43:00.817Z",
+  "max_ko": "2026-11-28T00:39:48.417Z"
+ },
+ {
+  "t": "team_injury_features",
+  "mx": "2026-11-28T11:47:08.942Z",
+  "max_ko": "2026-11-28T11:47:08.942Z"
+ },
+ {
+  "t": "team_managers",
+  "mx": null,
+  "max_ko": null
+ },
+ {
+  "t": "team_motivation",
+  "mx": "2026-11-28T11:53:24.345Z",
+  "max_ko": "2026-11-28T11:53:24.345Z"
+ },
+ {
+  "t": "team_squad_depth",
+  "mx": "2026-11-28T11:57:07.929Z",
+  "max_ko": "2026-11-28T11:57:07.929Z"
+ },
+ {
+  "t": "xg_features",
+  "mx": "2026-11-26T00:00:00.000Z",
+  "max_ko": "2026-11-28T00:41:58.178Z"
+ }
+]
+
+### predictions_by_market
+[
+ {
+  "market": "OU",
+  "c": "770",
+  "settled": "770",
+  "first": "2026-11-27T10:45:39.796Z",
+  "last": "2026-11-28T09:59:06.187Z"
+ },
+ {
+  "market": "DC",
+  "c": "231",
+  "settled": "231",
+  "first": "2026-11-27T10:45:39.796Z",
+  "last": "2026-11-28T09:59:06.187Z"
+ },
+ {
+  "market": "1X2",
+  "c": "229",
+  "settled": "229",
+  "first": "2026-11-27T10:45:39.796Z",
+  "last": "2026-11-28T09:59:06.187Z"
+ },
+ {
+  "market": "BTTS",
+  "c": "154",
+  "settled": "154",
+  "first": "2026-11-27T10:45:39.796Z",
+  "last": "2026-11-28T09:59:06.187Z"
+ },
+ {
+  "market": "AwayGoals",
+  "c": "154",
+  "settled": "154",
+  "first": "2026-11-27T10:45:39.796Z",
+  "last": "2026-11-28T09:59:06.187Z"
+ },
+ {
+  "market": "DNB",
+  "c": "154",
+  "settled": "154",
+  "first": "2026-11-27T10:45:39.796Z",
+  "last": "2026-11-28T09:59:06.187Z"
+ },
+ {
+  "market": "HomeGoals",
+  "c": "154",
+  "settled": "154",
+  "first": "2026-11-27T10:45:39.796Z",
+  "last": "2026-11-28T09:59:06.187Z"
+ }
+]
+
+### predictions_by_version
+[
+ {
+  "model_version": "v2.0-meta-ensemble",
+  "c": "1846",
+  "last": "2026-11-28T09:59:06.187Z"
+ }
+]
+
+### predictions_result_dist
+[
+ {
+  "result": "pending",
+  "count": "1846"
+ }
+]
+
+### predictions_confidence_tier
+[
+ {
+  "confidence_tier": "ELITE",
+  "count": "174"
+ },
+ {
+  "confidence_tier": "HIGH",
+  "count": "98"
+ },
+ {
+  "confidence_tier": "LOW",
+  "count": "1515"
+ },
+ {
+  "confidence_tier": "MEDIUM",
+  "count": "59"
+ }
+]
+
+### predictions_league
+[
+ {
+  "league": "Premier League",
+  "preds": "240",
+  "settled": "240"
+ },
+ {
+  "league": "Bundesliga",
+  "preds": "216",
+  "settled": "216"
+ },
+ {
+  "league": "Ligue 1",
+  "preds": "216",
+  "settled": "216"
+ },
+ {
+  "league": "La Liga",
+  "preds": "216",
+  "settled": "216"
+ },
+ {
+  "league": "Eredivisie",
+  "preds": "214",
+  "settled": "214"
+ },
+ {
+  "league": "MLS",
+  "preds": "192",
+  "settled": "192"
+ },
+ {
+  "league": "Brasileirão",
+  "preds": "192",
+  "settled": "192"
+ },
+ {
+  "league": "Serie A",
+  "preds": "192",
+  "settled": "192"
+ },
+ {
+  "league": "Primeira Liga",
+  "preds": "168",
+  "settled": "168"
+ }
+]
+
+### predictions_accuracy_by_market
+[
+ {
+  "market": "AwayGoals",
+  "settled": "154",
+  "x": "1.00000000000000000000"
+ },
+ {
+  "market": "BTTS",
+  "settled": "154",
+  "x": "1.00000000000000000000"
+ },
+ {
+  "market": "OU",
+  "settled": "770",
+  "x": "1.00000000000000000000"
+ },
+ {
+  "market": "DC",
+  "settled": "231",
+  "x": "1.00000000000000000000"
+ },
+ {
+  "market": "DNB",
+  "settled": "154",
+  "x": "1.00000000000000000000"
+ },
+ {
+  "market": "HomeGoals",
+  "settled": "154",
+  "x": "1.00000000000000000000"
+ },
+ {
+  "market": "1X2",
+  "settled": "229",
+  "x": "1.00000000000000000000"
+ }
+]
+
+### cron_runs
+ERR: column "cron_name" does not exist
+
+### league_model_params
+[
+ {
+  "id": "e81ecef2-3272-4073-b6b1-48290b2b7dab",
+  "league_name": "Premier League",
+  "league_code": null,
+  "overall_accuracy": "66.000",
+  "home_win_accuracy": null,
+  "draw_accuracy": null,
+  "away_win_accuracy": null,
+  "avg_goals": null,
+  "home_win_pct": null,
+  "draw_pct": null,
+  "avg_yellow": null,
+  "avg_corners": null,
+  "poisson_weight": "0.330",
+  "elo_weight": "0.330",
+  "regression_weight": "0.330",
+  "home_advantage": "65.0",
+  "goal_expectancy": "2.60",
+  "data_points": 0,
+  "last_trained": "2026-08-24T09:26:27.000Z",
+  "created_at": "2026-11-27T08:48:54.468Z"
+ },
+ {
+  "id": "e8188ea5-6e73-46a2-b861-7454f8aaa447",
+  "league_name": "La Liga",
+  "league_code": null,
+  "overall_accuracy": "72.000",
+  "home_win_accuracy": null,
+  "draw_accuracy": null,
+  "away_win_accuracy": null,
+  "avg_goals": null,
+  "home_win_pct": null,
+  "draw_pct": null,
+  "avg_yellow": null,
+  "avg_corners": null,
+  "poisson_weight": "0.330",
+  "elo_weight": "0.330",
+  "regression_weight": "0.330",
+  "home_advantage": "65.0",
+  "goal_expectancy": "2.60",
+  "data_points": 0,
+  "last_trained": "2026-08-24T09:26:27.000Z",
+  "created_at": "2026-11-27T08:48:54.468Z"
+ },
+ {
+  "id": "a6da4d67-1e80-4467-b7df-281f638e5305",
+  "league_name": "Bundesliga",
+  "league_code": null,
+  "overall_accuracy": "71.000",
+  "home_win_accuracy": null,
+  "draw_accuracy": null,
+  "away_win_accuracy": null,
+  "avg_goals": null,
+  "home_win_pct": null,
+  "draw_pct": null,
+  "avg_yellow": null,
+  "avg_corners": null,
+  "poisson_weight": "0.330",
+  "elo_weight": "0.330",
+  "regression_weight": "0.330",
+  "home_advantage": "65.0",
+  "goal_expectancy": "2.60",
+  "data_points": 0,
+  "last_trained": "2026-08-24T09:26:27.000Z",
+  "created_at": "2026-11-27T08:48:54.468Z"
+ },
+ {
+  "id": "eddec32d-5a2b-4b62-a05c-86302a81162d",
+  "league_name": "Serie A",
+  "league_code": null,
+  "overall_accuracy": "66.300",
+  "home_win_accuracy": null,
+  "draw_accuracy": null,
+  "away_win_accuracy": null,
+  "avg_goals": null,
+  "home_win_pct": null,
+  "draw_pct": null,
+  "avg_yellow": null,
+  "avg_corners": null,
+  "poisson_weight": "0.330",
+  "elo_weight": "0.330",
+  "regression_weight": "0.330",
+  "home_advantage": "65.0",
+  "goal_expectancy": "2.60",
+  "data_points": 0,
+  "last_trained": "2026-08-24T09:26:27.000Z",
+  "created_at": "2026-11-27T08:48:54.468Z"
+ },
+ {
+  "id": "7a2e123a-d5fa-4d2f-bad4-a1e29762d36a",
+  "league_name": "Ligue 1",
+  "league_code": null,
+  "overall_accuracy": "65.700",
+  "home_win_accuracy": null,
+  "draw_accuracy": null,
+  "away_win_accuracy": null,
+  "avg_goals": null,
+  "home_win_pct": null,
+  "draw_pct": null,
+  "avg_yellow": null,
+  "avg_corners": null,
+  "poisson_weight": "0.330",
+  "elo_weight": "0.330",
+  "regression_weight": "0.330",
+  "home_advantage": "65.0",
+  "goal_expectancy": "2.60",
+  "data_points": 0,
+  "last_trained": "2026-08-24T09:26:27.000Z",
+  "created_at": "2026-11-27T08:48:54.468Z"
+ },
+ {
+  "id": "a278e0bb-6281-49ab-ad11-6bbd02bc85b5",
+  "league_name": "Eredivisie",
+  "league_code": null,
+  "overall_accuracy": "66.700",
+  "home_win_accuracy": null,
+  "draw_accuracy": null,
+  "away_win_accuracy": null,
+  "avg_goals": null,
+  "home_win_pct": null,
+  "draw_pct": null,
+  "avg_yellow": null,
+  "avg_corners": null,
+  "poisson_weight": "0.330",
+  "elo_weight": "0.330",
+  "regression_weight": "0.330",
+  "home_advantage": "65.0",
+  "goal_expectancy": "2.60",
+  "data_points": 0,
+  "last_trained": "2026-08-24T09:26:27.000Z",
+  "created_at": "2026-11-27T08:48:54.468Z"
+ },
+ {
+  "id": "f7cf0836-d936-4098-9b2c-c51d6f1e7e90",
+  "league_name": "Championship",
+  "league_code": null,
+  "overall_accuracy": "65.300",
+  "home_win_accuracy": null,
+  "draw_accuracy": null,
+  "away_win_accuracy": null,
+  "avg_goals": null,
+  "home_win_pct": null,
+  "draw_pct": null,
+  "avg_yellow": null,
+  "avg_corners": null,
+  "poisson_weight": "0.330",
+  "elo_weight": "0.330",
+  "regression_weight": "0.330",
+  "home_advantage": "65.0",
+  "goal_expectancy": "2.60",
+  "data_points": 0,
+  "last_trained": "2026-08-24T09:26:27.000Z",
+  "created_at": "2026-11-27T08:48:54.468Z"
+ },
+ {
+  "id": "c17008a0-fc15-40d8-9001-0036f4b087a6",
+  "league_name": "Primeira Liga",
+  "league_code": null,
+  "overall_accuracy": "72.700",
+  "home_win_accuracy": null,
+  "draw_accuracy": null,
+  "away_win_accuracy": null,
+  "avg_goals": null,
+  "home_win_pct": null,
+  "draw_pct": null,
+  "avg_yellow": null,
+  "avg_corners": null,
+  "poisson_weight": "0.330",
+  "elo_weight": "0.330",
+  "regression_weight": "0.330",
+  "home_advantage": "65.0",
+  "goal_expectancy": "2.60",
+  "data_points": 0,
+  "last_trained": "2026-08-24T09:26:27.000Z",
+  "created_at": "2026-11-27T08:48:54.468Z"
+ }
+]
+
+### model_weight_config
+[
+ {
+  "id": "a726bd30-82da-4f06-9f42-ee26b2d5bf6b",
+  "config_name": "production_v5",
+  "intercept": "-0.58875",
+  "elo_diff_weight": "0.00367",
+  "home_ppg_weight": "0.00250",
+  "away_ppg_weight": "-0.12250",
+  "home_gf_weight": "0.09375",
+  "home_ga_weight": "-0.17125",
+  "away_gf_weight": "0.07375",
+  "away_ga_weight": "-0.17375",
+  "clean_sheet_weight": "0.48125",
+  "home_win_rate_weight": "0.02250",
+  "away_win_rate_weight": "-0.12250",
+  "streak_weight": "0.13375",
+  "fatigue_weight": "0.02000",
+  "h2h_weight": "0.17375",
+  "home_xg_weight": "0.13375",
+  "away_xg_weight": "-0.10125",
+  "home_xg_diff_weight": "0.06000",
+  "away_xg_diff_weight": "-0.05000",
+  "shots_diff_weight": "0.00300",
+  "big_chances_diff_weight": "0.02000",
+  "poisson_1x2_weight": "0.170",
+  "elo_1x2_weight": "0.400",
+  "regression_1x2_weight": "0.430",
+  "poisson_totals_weight": "0.550",
+  "regression_totals_weight": "0.300",
+  "poisson_btts_weight": "0.500",
+  "regression_btts_weight": "0.400",
+  "poisson_dc_weight": "0.350",
+  "elo_dc_weight": "0.300",
+  "regression_dc_weight": "0.350",
+  "brier_score": "0.204237",
+  "accuracy": "0.488",
+  "matches_analyzed": 27314,
+  "trained_at": "2026-11-27T12:01:57.950Z",
+  "created_at": "2026-11-27T08:47:01.510Z",
+  "recalibration": {
+   "btts": {
+    "a": 0.09859936,
+    "b": 0.12978004,
+    "method": "platt"
+   },
+   "kind": "tempBias",
+   "stage": "fin",
+   "theta": [
+    0.59982072,
+    0.3893604,
+    -0.15386853
+   ],
+   "method": "post-hoc multinomial temperature+bias calibration of production 1X2 probs",
+   "version": 1,
+   "createdAt": "2026-11-27T12:00:03.819Z",
+   "artifactFile": "data/calibration/1x2-recal.json",
+   "honestValidation": {
+    "tail": {
+     "n": 5463,
+     "acc": 0.473,
+     "brier": 0.6252,
+     "meanP": [
+      0.4356,
+      0.2596,
+      0.3048
+     ],
+     "picks": {
+      "A": 1350,
+      "D": 0,
+      "H": 4113
+     },
+     "actual": [
+      0.4333,
+      0.2612,
+      0.3055
+     ],
+     "logloss": 0.6057,
+     "multiclassLogLoss": 1.8172
+    },
+    "bttsTail": {
+     "n": 5463,
+     "ll": 0.6873,
+     "acc": 0.5433,
+     "brier": 0.2471,
+     "meanYes": 0.5236,
+     "actualYes": 0.5415
+    },
+    "baselineTail": {
+     "n": 5463,
+     "acc": 0.4373,
+     "brier": 0.6433,
+     "meanP": [
+      0.3327,
+      0.3287,
+      0.3386
+     ],
+     "picks": {
+      "A": 2224,
+      "D": 1206,
+      "H": 2033
+     },
+     "actual": [
+      0.4333,
+      0.2612,
+      0.3055
+     ],
+     "logloss": 0.621,
+     "multiclassLogLoss": 1.8629
+    },
+    "bttsBaselineTail": {
+     "n": 5463,
+     "ll": 0.8068,
+     "acc": 0.5191,
+     "brier": 0.2906,
+     "meanYes": 0.4458,
+     "actualYes": 0.5415
+    }
+   }
+  }
+ }
+]
+
+### leagues
+ERR: column "external_id" does not exist
+
+### fixtures_by_league_status
+[
+ {
+  "name": "2. Bundesliga",
+  "status": "finished",
+  "count": "1224"
+ },
+ {
+  "name": "Belgian Pro League",
+  "status": "finished",
+  "count": "1547"
+ },
+ {
+  "name": "Brasileirão",
+  "status": "scheduled",
+  "count": "8"
+ },
+ {
+  "name": "Bundesliga",
+  "status": "finished",
+  "count": "1224"
+ },
+ {
+  "name": "Bundesliga",
+  "status": "scheduled",
+  "count": "18"
+ },
+ {
+  "name": "Champions League",
+  "status": "scheduled",
+  "count": "18"
+ },
+ {
+  "name": "Championship",
+  "status": "finished",
+  "count": "2208"
+ },
+ {
+  "name": "Eredivisie",
+  "status": "finished",
+  "count": "1530"
+ },
+ {
+  "name": "Eredivisie",
+  "status": "scheduled",
+  "count": "18"
+ },
+ {
+  "name": "La Liga",
+  "status": "finished",
+  "count": "1520"
+ },
+ {
+  "name": "La Liga",
+  "status": "scheduled",
+  "count": "22"
+ },
+ {
+  "name": "LaLiga2",
+  "status": "finished",
+  "count": "1848"
+ },
+ {
+  "name": "League One",
+  "status": "finished",
+  "count": "2208"
+ },
+ {
+  "name": "League Two",
+  "status": "finished",
+  "count": "2208"
+ },
+ {
+  "name": "Ligue 1",
+  "status": "finished",
+  "count": "1372"
+ },
+ {
+  "name": "Ligue 1",
+  "status": "scheduled",
+  "count": "18"
+ },
+ {
+  "name": "Ligue 2",
+  "status": "finished",
+  "count": "1445"
+ },
+ {
+  "name": "MLS",
+  "status": "scheduled",
+  "count": "8"
+ },
+ {
+  "name": "Premier League",
+  "status": "finished",
+  "count": "1520"
+ },
+ {
+  "name": "Premier League",
+  "status": "scheduled",
+  "count": "20"
+ },
+ {
+  "name": "Primeira Liga",
+  "status": "finished",
+  "count": "1530"
+ },
+ {
+  "name": "Primeira Liga",
+  "status": "scheduled",
+  "count": "10"
+ },
+ {
+  "name": "Scottish Premiership",
+  "status": "finished",
+  "count": "1140"
+ },
+ {
+  "name": "Serie A",
+  "status": "finished",
+  "count": "1520"
+ },
+ {
+  "name": "Serie A",
+  "status": "scheduled",
+  "count": "20"
+ },
+ {
+  "name": "Serie B",
+  "status": "finished",
+  "count": "1520"
+ },
+ {
+  "name": "Super Lig",
+  "status": "finished",
+  "count": "1750"
+ }
+]
+
+### fixtures_future
+[
+ {
+  "upcoming_7d": "90"
+ }
+]
+
+### odds_books
+[
+ {
+  "bookmaker": "pinnacle",
+  "c": "1598",
+  "last": "2026-11-28T11:46:04.819Z"
+ },
+ {
+  "bookmaker": "betway",
+  "c": "778",
+  "last": "2026-11-28T11:46:04.819Z"
+ }
+]
+
+### odds_markets
+[
+ {
+  "market": "match_result",
+  "c": "1409"
+ },
+ {
+  "market": "over_under_2.5",
+  "c": "305"
+ },
+ {
+  "market": "double_chance",
+  "c": "153"
+ },
+ {
+  "market": "btts",
+  "c": "107"
+ },
+ {
+  "market": "draw_no_bet",
+  "c": "106"
+ },
+ {
+  "market": "over_under_2.75",
+  "c": "81"
+ },
+ {
+  "market": "over_under_3",
+  "c": "68"
+ },
+ {
+  "market": "over_under_3.25",
+  "c": "56"
+ },
+ {
+  "market": "over_under_3.5",
+  "c": "45"
+ },
+ {
+  "market": "over_under_3.75",
+  "c": "17"
+ },
+ {
+  "market": "over_under_2.25",
+  "c": "11"
+ },
+ {
+  "market": "over_under_4",
+  "c": "10"
+ },
+ {
+  "market": "over_under_4.25",
+  "c": "4"
+ },
+ {
+  "market": "over_under_2",
+  "c": "4"
+ }
+]
+
+### tfp_coverage
+[
+ {
+  "teams_total": "443",
+  "with_profile": "443",
+  "oldest": "2026-11-27T08:50:51.717Z",
+  "newest": "2026-11-28T00:43:00.817Z"
+ }
+]
+
+### xg_by_league
+[
+ {
+  "league": "La Liga",
+  "c": "9858",
+  "latest": "2026-05-23T23:00:00.000Z",
+  "earliest": "2013-08-16T23:00:00.000Z"
+ },
+ {
+  "league": "Serie A",
+  "c": "9822",
+  "latest": "2026-05-23T23:00:00.000Z",
+  "earliest": "2013-08-23T23:00:00.000Z"
+ },
+ {
+  "league": "Premier League",
+  "c": "9810",
+  "latest": "2026-05-23T23:00:00.000Z",
+  "earliest": "2013-08-16T23:00:00.000Z"
+ },
+ {
+  "league": "Ligue 1",
+  "c": "9230",
+  "latest": "2026-05-16T23:00:00.000Z",
+  "earliest": "2013-08-08T23:00:00.000Z"
+ },
+ {
+  "league": "Bundesliga",
+  "c": "7956",
+  "latest": "2026-05-15T23:00:00.000Z",
+  "earliest": "2013-08-08T23:00:00.000Z"
+ },
+ {
+  "league": "MLS",
+  "c": "6128",
+  "latest": "2026-11-24T23:00:00.000Z",
+  "earliest": "2021-04-16T23:00:00.000Z"
+ },
+ {
+  "league": "Championship",
+  "c": "5956",
+  "latest": "2026-11-24T23:00:00.000Z",
+  "earliest": "2021-08-05T23:00:00.000Z"
+ },
+ {
+  "league": "Brasileirão",
+  "c": "4524",
+  "latest": "2026-11-25T23:00:00.000Z",
+  "earliest": "2021-05-28T23:00:00.000Z"
+ },
+ {
+  "league": "Super Lig",
+  "c": "3654",
+  "latest": "2026-11-22T23:00:00.000Z",
+  "earliest": "2021-08-12T23:00:00.000Z"
+ },
+ {
+  "league": "UEFA Conference League",
+  "c": "3354",
+  "latest": "2026-11-25T23:00:00.000Z",
+  "earliest": "2021-08-11T23:00:00.000Z"
+ },
+ {
+  "league": "Eredivisie",
+  "c": "3336",
+  "latest": "2026-11-21T23:00:00.000Z",
+  "earliest": "2021-08-12T23:00:00.000Z"
+ },
+ {
+  "league": "Belgian Pro League",
+  "c": "3306",
+  "latest": "2026-11-21T23:00:00.000Z",
+  "earliest": "2021-07-31T23:00:00.000Z"
+ },
+ {
+  "league": "Primeira Liga",
+  "c": "3256",
+  "latest": "2026-11-07T23:00:00.000Z",
+  "earliest": "2021-08-05T23:00:00.000Z"
+ },
+ {
+  "league": "Europa League",
+  "c": "2428",
+  "latest": "2026-11-25T23:00:00.000Z",
+  "earliest": "2021-08-02T23:00:00.000Z"
+ },
+ {
+  "league": "Scottish Premiership",
+  "c": "2424",
+  "latest": "2026-11-23T23:00:00.000Z",
+  "earliest": "2021-07-31T23:00:00.000Z"
+ },
+ {
+  "league": "Champions League",
+  "c": "2314",
+  "latest": "2026-11-24T23:00:00.000Z",
+  "earliest": "2021-08-02T23:00:00.000Z"
+ }
+]
+
+### player_app_dates
+[
+ {
+  "earliest": "1958-06-23T23:00:00.000Z",
+  "latest": "2025-07-26T23:00:00.000Z",
+  "teams": "348",
+  "players": "9183"
+ }
+]
+
+### injury_cov
+ERR: column "team_name" does not exist
+
+### pred_features_sample
+[]
+
+### settlement_events_schema
+[
+ {
+  "column_name": "id"
+ },
+ {
+  "column_name": "prediction_id"
+ },
+ {
+  "column_name": "fixture_id"
+ },
+ {
+  "column_name": "market"
+ },
+ {
+  "column_name": "selection"
+ },
+ {
+  "column_name": "previous_result"
+ },
+ {
+  "column_name": "new_result"
+ },
+ {
+  "column_name": "settled_at"
+ },
+ {
+  "column_name": "source"
+ },
+ {
+  "column_name": "raw_score"
+ },
+ {
+  "column_name": "notes"
+ },
+ {
+  "column_name": "created_at"
+ }
+]

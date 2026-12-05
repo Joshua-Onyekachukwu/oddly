@@ -39,7 +39,8 @@ function getTierStyle(tier: string) {
 export default function PredictionsPage() {
   const [picks, setPicks] = useState<GoldenPick[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tierFilter, setTierFilter] = useState<"ELITE" | "HIGH" | "ALL">("ELITE");
+  // Min-confidence threshold as a percentage (0–100) — slider-controlled.
+  const [minProb, setMinProb] = useState<number>(0);
   const [leagueFilter, setLeagueFilter] = useState<string>("ALL");
   const [dateRange, setDateRange] = useState<"today" | "week" | "month" | "all">("week");
   const [stats, setStats] = useState({ elite: 0, high: 0, total: 0 });
@@ -109,7 +110,6 @@ export default function PredictionsPage() {
     }));
 
     const allPicks: GoldenPick[] = [];
-    let eliteCount = 0, highCount = 0;
 
     for (const fixture of enrichedFixtures) {
       const home = fixture.home?.canonical_name || "Unknown";
@@ -121,8 +121,6 @@ export default function PredictionsPage() {
 
       for (const pred of fixture.predictions || []) {
         const tier = pred.model_probability >= 0.70 ? "ELITE" : pred.model_probability >= 0.60 ? "HIGH" : "MEDIUM";
-        if (tier === "ELITE") eliteCount++;
-        if (tier === "HIGH") highCount++;
 
         let impliedProb = null;
         const sel = (pred.selection || "").toLowerCase();
@@ -155,7 +153,21 @@ export default function PredictionsPage() {
 
     const leagues = [...new Set(allPicks.map(p => p.league))].sort();
     setAvailableLeagues(leagues);
-    setStats({ elite: eliteCount, high: highCount, total: allPicks.length });
+
+    // Stats count MATCHES, not prediction rows: each fixture contributes
+    // ~10 market rows, so row counts massively overstated the numbers.
+    // A match is "elite" when its BEST pick across all markets ≥ 70%.
+    const bestByFixture = new Map<string, number>();
+    for (const p of allPicks) {
+      const cur = bestByFixture.get(p.fixture_id) ?? -1;
+      if (p.model_probability > cur) bestByFixture.set(p.fixture_id, p.model_probability);
+    }
+    let eliteCount = 0, highCount = 0;
+    for (const best of bestByFixture.values()) {
+      if (best >= 0.7) eliteCount++;
+      else if (best >= 0.6) highCount++;
+    }
+    setStats({ elite: eliteCount, high: highCount, total: bestByFixture.size });
     setPicks(allPicks);
     setLoading(false);
   }, [dateRange]);
@@ -163,7 +175,7 @@ export default function PredictionsPage() {
   useEffect(() => { fetchPicks(); }, [fetchPicks]);
 
   const filtered = picks.filter((p) => {
-    if (tierFilter !== "ALL" && p.confidence_tier !== tierFilter) return false;
+    if (p.model_probability < minProb / 100) return false;
     if (leagueFilter !== "ALL" && p.league !== leagueFilter) return false;
     return true;
   }).sort((a, b) => b.model_probability - a.model_probability);
@@ -202,9 +214,9 @@ export default function PredictionsPage() {
       {/* Stats */}
       <div className="grid grid-cols-3 gap-[10px] mb-[20px]">
         {[
-          { label: "70%+", value: stats.elite, color: "from-[#6366F1] to-[#4F46E5]", icon: "ri-arrow-up-circle-line", desc: "high-probability" },
-          { label: "60–69%", value: stats.high, color: "from-[#10B981] to-[#059669]", icon: "ri-check-double-line", desc: "mid-probability" },
-          { label: "TOTAL", value: stats.total, color: "from-[#0EA5E9] to-[#0284C7]", icon: "ri-bar-chart-grouped-line", desc: "all predictions" },
+          { label: "70%+", value: stats.elite, color: "from-[#6366F1] to-[#4F46E5]", icon: "ri-arrow-up-circle-line", desc: "matches w/ 70%+ pick" },
+          { label: "60–69%", value: stats.high, color: "from-[#10B981] to-[#059669]", icon: "ri-check-double-line", desc: "matches w/ 60–69% pick" },
+          { label: "MATCHES", value: stats.total, color: "from-[#0EA5E9] to-[#0284C7]", icon: "ri-bar-chart-grouped-line", desc: "with predictions" },
         ].map((stat) => (
           <div key={stat.label} className="relative overflow-hidden rounded-[14px] bg-white border border-gray-100 p-[16px] group hover:border-gray-200 transition-[border-color,box-shadow] duration-200 ease-out">
             <div className={`absolute top-0 right-0 w-[80px] h-[80px] bg-gradient-to-br ${stat.color} opacity-[0.06] rounded-bl-[40px] group-hover:opacity-[0.1] transition-opacity`} />
@@ -224,25 +236,32 @@ export default function PredictionsPage() {
 
       {/* Filters Row */}
       <div className="flex flex-wrap items-center gap-[8px] mb-[20px]">
-        {/* Tier Tabs */}
-        <div className="flex gap-[4px] bg-gray-100/80 rounded-[12px] p-[4px]">
-        {(["ELITE", "HIGH", "ALL"] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTierFilter(t)}
-            aria-pressed={tierFilter === t}
-            className={`px-[18px] py-[8px] rounded-[9px] text-[12px] font-semibold transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] ${
-              tierFilter === t
-                ? t === "ELITE" ? "bg-[#6366F1] text-white shadow-[0_2px_12px_rgba(99,102,241,0.3)]"
-                : t === "HIGH" ? "bg-[#10B981] text-white shadow-[0_2px_12px_rgba(16,185,129,0.3)]"
-                : "bg-white text-[#0A0F1C] shadow-[0_1px_4px_rgba(0,0,0,0.06)]"
-                : "text-gray-400 hover:text-gray-600 hover:bg-white/50"
-            }`}
-          >
-            {t === "ELITE" ? "70%+" : t === "HIGH" ? "60–69%" : null}{t === "ALL" ? "All" : ""}
-          </button>
-        ))}
-      </div>
+        {/* Min-confidence slider */}
+        <div className="flex items-center gap-[10px] bg-gray-100/80 rounded-[12px] px-[14px] py-[8px] min-w-[220px]">
+          <i className="ri-filter-3-line text-[13px] text-gray-400 flex-none" />
+          <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
+            Min {minProb}%
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={95}
+            step={5}
+            value={minProb}
+            onChange={(e) => setMinProb(Number(e.target.value))}
+            aria-label="Minimum model probability"
+            className="flex-1 h-[4px] accent-[#6366F1] cursor-pointer"
+          />
+          {minProb > 0 && (
+            <button
+              onClick={() => setMinProb(0)}
+              aria-label="Reset confidence filter"
+              className="text-[10px] font-semibold text-gray-400 hover:text-gray-600 transition-colors"
+            >
+              Reset
+            </button>
+          )}
+        </div>
 
         {/* League Filter */}
         {availableLeagues.length > 1 && (
@@ -291,7 +310,7 @@ export default function PredictionsPage() {
       ) : Object.keys(grouped).length === 0 ? (
         <EmptyState
           icon="ri-line-chart-line"
-          title={tierFilter === "ALL" ? "No predictions in this period" : `No ${tierFilter === "ELITE" ? "70%+" : "60–69%"} picks in this period`}
+          title={minProb > 0 ? `No picks at ${minProb}%+ confidence` : "No predictions in this period"}
           description="Check back after the next data sync, or try a different filter."
         />
       ) : (

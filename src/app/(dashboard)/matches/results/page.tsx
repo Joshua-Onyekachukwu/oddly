@@ -25,10 +25,33 @@ interface Fixture {
     market: string;
     selection: string;
     model_probability: number;
+    result?: string | null;
   }>;
 }
 
 const PAGE_SIZE = 20;
+
+const MARKET_LABELS: Record<string, string> = {
+  "1x2": "1X2", "over_under": "O/U", "ou": "O/U", "btts": "BTTS",
+  "double_chance": "DC", "dnb": "DNB", "correct_score": "CS",
+  "homegoals": "HomeGoals", "awaygoals": "AwayGoals",
+  "homecleansheet": "Home CS", "awaycleansheet": "Away CS",
+  "homewintonil": "Home WTN", "awaywintonil": "Away WTN",
+};
+
+function marketLabel(market: string): string {
+  const key = (market || "").toLowerCase();
+  return MARKET_LABELS[key] || market || "?";
+}
+
+function selectionLabel(sel: string): string {
+  const s = (sel || "").toLowerCase();
+  if (s === "home" || s === "1") return "Home";
+  if (s === "away" || s === "2") return "Away";
+  if (s === "draw" || s === "x") return "Draw";
+  if (s === "yes" || s === "over" || s === "under") return s[0].toUpperCase() + s.slice(1);
+  return sel || "?";
+}
 
 const DATE_FILTERS: { key: DateFilter; label: string }[] = [
   { key: "today", label: "Today" },
@@ -64,26 +87,7 @@ function ResultCard({ fixture, onClick }: { fixture: Fixture; onClick: () => voi
   const hg = fixture.home_score ?? 0;
   const ag = fixture.away_score ?? 0;
   const total = hg + ag;
-
-  // 1X2 selections are stored as "Home" / "Draw" / "Away" (occasionally team
-  // names or "1"/"X"/"2" in legacy rows) — normalize before comparing.
-  const mainPred = fixture.predictions?.find((p) => (p.market || "").toLowerCase() === "1x2");
   const actualResult = hg > ag ? "Home" : hg < ag ? "Away" : "Draw";
-  let wasCorrect: boolean | null = null;
-  if (mainPred) {
-    const sel = (mainPred.selection || "").toLowerCase();
-    const homeName = (fixture.home_team_name || "").toLowerCase();
-    const awayName = (fixture.away_team_name || "").toLowerCase();
-    const predicted =
-      sel === "home" || sel === "1" || (homeName && sel === homeName)
-        ? "Home"
-        : sel === "away" || sel === "2" || (awayName && sel === awayName)
-        ? "Away"
-        : sel === "draw" || sel === "x"
-        ? "Draw"
-        : null;
-    wasCorrect = predicted ? predicted === actualResult : null;
-  }
 
   return (
     <div
@@ -132,34 +136,54 @@ function ResultCard({ fixture, onClick }: { fixture: Fixture; onClick: () => voi
         </div>
       </div>
 
-      {/* Prediction Result */}
+      {/* Top market predictions (all markets, settled results) */}
       <div className="px-[14px] pb-[12px] pt-[4px] border-t border-gray-50">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-[6px]">
-            {mainPred && (
-              <span className="text-[10px] font-medium text-gray-500 truncate max-w-[80px]">
-                {mainPred.selection}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-[6px]">
-            <span className="text-[9px] font-medium text-gray-400">
-              {total} goals
-            </span>
-            {wasCorrect !== null && (
-              <span
-                className={`text-[10px] font-semibold px-[5px] py-[1px] rounded ${
-                  wasCorrect
-                    ? "bg-green-50 text-green-600"
-                    : "bg-red-50 text-red-500"
-                }`}
-                aria-label={wasCorrect ? "Prediction correct" : "Prediction incorrect"}
-              >
-                {wasCorrect ? "✓" : "✗"}
-              </span>
-            )}
-          </div>
-        </div>
+        {(() => {
+          const settled = (fixture.predictions || [])
+            .filter((p) => p.result === "correct" || p.result === "wrong")
+            .sort((a, b) => b.model_probability - a.model_probability)
+            .slice(0, 3);
+          const pending = (fixture.predictions || []).filter(
+            (p) => p.result !== "correct" && p.result !== "wrong"
+          );
+          const display = settled.length > 0 ? settled : pending.slice(0, 3);
+          if (display.length === 0) {
+            return (
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] text-gray-300">No predictions</span>
+                <span className="text-[9px] font-medium text-gray-400">{total} goals</span>
+              </div>
+            );
+          }
+          return (
+            <div className="space-y-[4px]">
+              {display.map((p, i) => {
+                const hit = p.result === "correct" ? true : p.result === "wrong" ? false : null;
+                return (
+                  <div key={i} className="flex items-center justify-between gap-[6px]">
+                    <span className="text-[10px] font-medium text-gray-500 truncate">
+                      {marketLabel(p.market)} · {selectionLabel(p.selection)}
+                    </span>
+                    <span className="flex items-center gap-[5px] flex-none">
+                      <span className="text-[10px] font-semibold text-[#0A0F1C] font-mono-data">
+                        {Math.round(p.model_probability * 100)}%
+                      </span>
+                      {hit !== null && (
+                        <span
+                          className={`text-[9px] font-semibold px-[4px] py-[1px] rounded ${
+                            hit ? "bg-green-50 text-green-600" : "bg-red-50 text-red-500"
+                          }`}
+                        >
+                          {hit ? "✓" : "✗"}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
@@ -185,7 +209,7 @@ export default function ResultsPage() {
       let query = supabase
         .from("fixtures")
         .select(
-          `*, leagues (name, country, logo), home_team:teams!fixtures_home_team_id_fkey(canonical_name, logo), away_team:teams!fixtures_away_team_id_fkey(canonical_name, logo), predictions (market, selection, model_probability, confidence_lower, confidence_upper)`
+          `*, leagues (name, country, logo), home_team:teams!fixtures_home_team_id_fkey(canonical_name, logo), away_team:teams!fixtures_away_team_id_fkey(canonical_name, logo), predictions (market, selection, model_probability, result, confidence_lower, confidence_upper)`
         )
         .eq("status", "finished")
         .not("home_score", "is", null)
