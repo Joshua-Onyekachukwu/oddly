@@ -228,8 +228,8 @@ export function MatchDetailDrawer({ fixtureId, onClose }: MatchDetailProps) {
     if (!predsByMarket[key]) predsByMarket[key] = [];
     predsByMarket[key].push(p);
   }
-  // Sort markets: 1X2 first, then BTTS, OU, DC, DNB, HomeGoals, AwayGoals
-  const marketOrder = ["1X2", "BTTS", "OU", "DC", "DNB", "HomeGoals", "AwayGoals"];
+  // Sort markets: 1X2 first, then BTTS, OU, DC, DNB, team goals, scoreline-derived
+  const marketOrder = ["1X2", "BTTS", "OU", "DC", "DNB", "HomeGoals", "AwayGoals", "HomeCleanSheet", "AwayCleanSheet", "HomeWinToNil", "AwayWinToNil"];
   const sortedMarkets = Object.keys(predsByMarket).sort((a, b) => {
     const ai = marketOrder.indexOf(a);
     const bi = marketOrder.indexOf(b);
@@ -242,7 +242,9 @@ export function MatchDetailDrawer({ fixtureId, onClose }: MatchDetailProps) {
     "1X2": "Match Result", "BTTS": "Both Teams To Score",
     "OU": "Over/Under Goals", "DC": "Double Chance",
     "DNB": "Draw No Bet", "HomeGoals": "Home Team Goals",
-    "AwayGoals": "Away Team Goals",
+    "AwayGoals": "Away Team Goals", "HomeCleanSheet": "Home Clean Sheet",
+    "AwayCleanSheet": "Away Clean Sheet", "HomeWinToNil": "Home Win to Nil",
+    "AwayWinToNil": "Away Win to Nil",
   };
 
   // Group 1X2 odds by bookmaker. Selections are stored inconsistently

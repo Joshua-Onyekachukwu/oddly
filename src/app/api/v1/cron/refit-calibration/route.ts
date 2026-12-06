@@ -44,6 +44,15 @@ async function runRefit(dryRun: boolean) {
       keysRejected: report.keysRejected,
       keysSkipped: report.keysSkipped,
       dryRun,
+      divergenceCount: report.divergences.length,
+      alertsFired: report.alertsFired,
+      divergences: report.divergences.map((d) => ({
+        mapKey: d.mapKey,
+        sampleSize: d.sampleSize,
+        expectedAccuracy: +d.expectedAccuracy.toFixed(4),
+        actualAccuracy: +d.actualAccuracy.toFixed(4),
+        divergence: +d.divergence.toFixed(4),
+      })),
       promotedKeys: report.results
         .filter((r) => r.promoted)
         .map((r) => r.mapKey),
@@ -87,6 +96,14 @@ export async function GET(request: NextRequest) {
       keysPromoted: report.keysPromoted,
       keysRejected: report.keysRejected,
       keysSkipped: report.keysSkipped,
+      divergences: report.divergences.map((d) => ({
+        mapKey: d.mapKey,
+        sampleSize: d.sampleSize,
+        expectedAccuracy: +d.expectedAccuracy.toFixed(4),
+        actualAccuracy: +d.actualAccuracy.toFixed(4),
+        divergence: +d.divergence.toFixed(4),
+      })),
+      alertsFired: report.alertsFired,
       results: report.results.map((r) => ({
         mapKey: r.mapKey,
         sampleSize: r.sampleSize,
@@ -144,6 +161,14 @@ export async function POST(request: NextRequest) {
       keysPromoted: report.keysPromoted,
       keysRejected: report.keysRejected,
       keysSkipped: report.keysSkipped,
+      divergences: report.divergences.map((d) => ({
+        mapKey: d.mapKey,
+        sampleSize: d.sampleSize,
+        expectedAccuracy: +d.expectedAccuracy.toFixed(4),
+        actualAccuracy: +d.actualAccuracy.toFixed(4),
+        divergence: +d.divergence.toFixed(4),
+      })),
+      alertsFired: report.alertsFired,
       results: report.results.map((r) => ({
         mapKey: r.mapKey,
         sampleSize: r.sampleSize,

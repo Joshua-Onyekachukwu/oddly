@@ -705,6 +705,14 @@ export async function predictMatchEnsemble(
         totals: (features as any).marketTotals ?? null,
         blendWeight:
           typeof wcWeight === "number" ? wcWeight : mf?.DEFAULT_MARKET_ODDS_WEIGHT ?? 0.15,
+        // Resolved per-market blend weights actually applied by the ensemble
+        // (market_odds_weights JSONB → scalar → defaults; see market-feature.js).
+        blendWeights: {
+          "1x2": mf?.marketOddsWeight
+            ? mf.marketOddsWeight(storeData.weightConfig, "1x2")
+            : (typeof wcWeight === "number" ? wcWeight : mf?.DEFAULT_MARKET_ODDS_WEIGHT ?? 0.15),
+          ou: mf?.marketOddsWeight ? mf.marketOddsWeight(storeData.weightConfig, "ou") : 0,
+        },
       };
     } else {
       (result as EnsemblePrediction).marketOddsSnapshot = null;

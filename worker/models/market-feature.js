@@ -264,6 +264,43 @@ function blendBinary(modelP, marketP, weight) {
  */
 const DEFAULT_MARKET_ODDS_WEIGHT = 0.15;
 
+/**
+ * Per-market blend-weight defaults. Only markets listed here are eligible
+ * for an opening-odds blend; unlisted markets resolve to 0 (no blend),
+ * matching pre-per-market-config behavior.
+ *   "1x2" — convex blend of the 1X2 output (historical default 0.15)
+ *   "ou"  — convex blend of goals-model O/U line probabilities (off by
+ *           default: live settled data (scripts/analyze-market-blend-live.js,
+ *           n≈64 usable fixtures) was below the 150-sample threshold)
+ */
+const MARKET_ODDS_WEIGHT_DEFAULTS = { "1x2": DEFAULT_MARKET_ODDS_WEIGHT, ou: 0 };
+
+/**
+ * Resolve the blend weight for a market.
+ * Priority: weightConfig.market_odds_weights[market] (JSONB map) →
+ * weightConfig.market_odds_weight scalar (1X2 back-compat) → per-market
+ * default. Result clamped to [0, 1].
+ */
+function marketOddsWeight(weightConfig, market) {
+  let map = weightConfig && weightConfig.market_odds_weights;
+  if (typeof map === "string") {
+    try { map = JSON.parse(map); } catch { map = null; }
+  }
+  const v = map && typeof map === "object" ? map[market] : undefined;
+  if (typeof v === "number" && Number.isFinite(v)) {
+    return Math.max(0, Math.min(1, v));
+  }
+  if (
+    market === "1x2" &&
+    weightConfig &&
+    typeof weightConfig.market_odds_weight === "number"
+  ) {
+    return Math.max(0, Math.min(1, weightConfig.market_odds_weight));
+  }
+  const d = MARKET_ODDS_WEIGHT_DEFAULTS[market];
+  return typeof d === "number" ? d : 0;
+}
+
 module.exports = {
   computeOpeningOddsFeatures,
   attachToFeatures,
@@ -271,5 +308,7 @@ module.exports = {
   blend1x2,
   blendBinary,
   normalizeMarket,
+  marketOddsWeight,
+  MARKET_ODDS_WEIGHT_DEFAULTS,
   DEFAULT_MARKET_ODDS_WEIGHT,
 };

@@ -176,10 +176,7 @@ function predictMatch(features, storeData = {}) {
   const market1x2 = marketFeature.fromFeatures(features);
   let marketOddsApplied = null;
   if (market1x2) {
-    const mw =
-      (weightConfig && typeof weightConfig.market_odds_weight === "number"
-        ? weightConfig.market_odds_weight
-        : marketFeature.DEFAULT_MARKET_ODDS_WEIGHT);
+    const mw = marketFeature.marketOddsWeight(weightConfig, "1x2");
     const blended = marketFeature.blend1x2(result1x2, market1x2, mw);
     marketOddsApplied = {
       weight: mw,
@@ -193,6 +190,32 @@ function predictMatch(features, storeData = {}) {
 
   // Goals Model
   const resultGoals = modelGoals.predict(features);
+
+  // ═══ O/U MARKET-IMPLIED ODDS BLEND (opening odds only) ═══
+  // Same leakage guards as the 1X2 blend (features.marketImpliedOver* come
+  // from market-feature.js pre-kickoff snapshots only). Weight resolves via
+  // marketOddsWeight(weightConfig, "ou") — default 0 = no blend, matching
+  // behavior before per-market weights existed. Only lines the goals model
+  // emits (0.5/1.5/2.5/3.5/4.5) are eligible; other totals lines are ignored.
+  const ouWeight = marketFeature.marketOddsWeight(weightConfig, "ou");
+  const ouBlends = [];
+  if (ouWeight > 0) {
+    const OU_LINES = [
+      [0.5, "over05", "under05"],
+      [1.5, "over15", "under15"],
+      [2.5, "over25", "under25"],
+      [3.5, "over35", "under35"],
+      [4.5, "over45", "under45"],
+    ];
+    for (const [line, overKey, underKey] of OU_LINES) {
+      const impliedOver = Number(features[`marketImpliedOver${String(line).replace(".", "_")}`]);
+      if (!Number.isFinite(impliedOver) || impliedOver <= 0 || impliedOver >= 1) continue;
+      const blendedOver = marketFeature.blendBinary(resultGoals[overKey], impliedOver, ouWeight);
+      resultGoals[overKey] = blendedOver;
+      resultGoals[underKey] = 1 - blendedOver;
+      ouBlends.push({ line, weight: ouWeight, impliedOver, blendedOver });
+    }
+  }
 
   // BTTS Model (uses Goals model grid)
   const resultBtts = modelBtts.predict(features, resultGoals);
@@ -323,7 +346,13 @@ function predictMatch(features, storeData = {}) {
       },
       btts: { bttsYes: resultBtts.bttsYes },
       dc: { dc1X: resultDc.dc1X, dcX2: resultDc.dcX2, dc12: resultDc.dc12 },
-      marketOdds: marketOddsApplied,
+      marketOdds:
+        marketOddsApplied || ouBlends.length
+          ? {
+              ...(marketOddsApplied || {}),
+              ...(ouBlends.length ? { totals: ouBlends } : {}),
+            }
+          : null,
     },
 
     // Cross-model signals

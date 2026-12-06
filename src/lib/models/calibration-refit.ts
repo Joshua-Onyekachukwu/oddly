@@ -39,6 +39,21 @@ export const BUCKET_WIDTH = 0.05;
 /** How far back to look for settled predictions. */
 export const FIT_WINDOW_DAYS = 365;
 
+// ─── Divergence monitor ───────────────────────────────────────────────
+//
+// After fitting, each calibration key's LIVE accuracy is compared against
+// the accuracy implied by its incumbent (DB champion, else built-in)
+// calibration map. A gap > DIVERGENCE_THRESHOLD at ≥ DIVERGENCE_MIN_SAMPLES
+// decided settlements means the map's claims no longer match reality —
+// e.g. a map claiming 86% calibrated prob while live hit rate is 60%.
+// Detection only: the refit cron raises a cron_alerts 'DRIFT' alert via
+// log_cron_alert; it never auto-changes thresholds or tiers.
+
+/** Minimum decided settlements before a divergence check runs. */
+export const DIVERGENCE_MIN_SAMPLES = 30;
+/** |live accuracy − map-implied accuracy| that triggers an alert. */
+export const DIVERGENCE_THRESHOLD = 0.15;
+
 // ─── Types ────────────────────────────────────────────────────────────
 
 export interface SettledPredictionRow {
@@ -58,6 +73,18 @@ export interface FitResult {
   baselineBrier: number | null;
   promoted: boolean;
   reason: string;
+}
+
+/** One key whose live accuracy diverged from its calibration claim. */
+export interface CalibrationDivergence {
+  mapKey: string;
+  sampleSize: number;
+  /** Mean calibrated prob implied by the incumbent map across rows. */
+  expectedAccuracy: number;
+  /** Raw live hit rate: correct / (correct + wrong). */
+  actualAccuracy: number;
+  /** actualAccuracy − expectedAccuracy (signed, e.g. +0.2 = under-claiming). */
+  divergence: number;
 }
 
 // ─── Key resolution ───────────────────────────────────────────────────
@@ -192,6 +219,37 @@ export function fitMapForRows(
   return { points, logLoss, brier };
 }
 
+/**
+ * Divergence check for one calibration key: compare the mean calibrated
+ * probability implied by `incumbent` against the raw live hit rate.
+ * Returns null when there is no incumbent map, too few decided samples,
+ * or the gap is within threshold. Pure — safe to unit test.
+ */
+export function detectMapDivergence(
+  mapKey: string,
+  rows: Array<{ p: number; y: number }>,
+  incumbent: CalibrationMap | undefined,
+  opts?: { minSamples?: number; threshold?: number }
+): CalibrationDivergence | null {
+  const minSamples = opts?.minSamples ?? DIVERGENCE_MIN_SAMPLES;
+  const threshold = opts?.threshold ?? DIVERGENCE_THRESHOLD;
+  if (!incumbent || rows.length < minSamples) return null;
+
+  let expected = 0;
+  let wins = 0;
+  for (const r of rows) {
+    expected += clamp(evalMap(incumbent, r.p), 0.001, 0.999);
+    wins += r.y;
+  }
+  const n = rows.length;
+  const expectedAccuracy = expected / n;
+  const actualAccuracy = wins / n;
+  const divergence = actualAccuracy - expectedAccuracy;
+  if (Math.abs(divergence) <= threshold) return null;
+
+  return { mapKey, sampleSize: n, expectedAccuracy, actualAccuracy, divergence };
+}
+
 /** Pool-adjacent-violators for a non-decreasing fit (weighted). */
 function pava(values: Array<{ v: number; w: number }>): number[] {
   const blocks: Array<{ sum: number; w: number; count: number }> = [];
@@ -226,6 +284,10 @@ export interface RefitReport {
   keysRejected: number;
   keysSkipped: number;
   results: FitResult[];
+  /** Keys whose live accuracy diverged >threshold from the incumbent map. */
+  divergences: CalibrationDivergence[];
+  /** 1 when a cron_alerts 'DRIFT' alert was raised, else 0. */
+  alertsFired: number;
 }
 
 /**
@@ -290,11 +352,18 @@ export async function runCalibrationRefit(
     keysRejected: 0,
     keysSkipped: 0,
     results: [],
+    divergences: [],
+    alertsFired: 0,
   };
 
   for (const [key, groupRows] of groups) {
     report.keysEvaluated++;
     const incumbent = dbChampions.get(key) ?? CALIBRATION_MAPS[key];
+
+    // Divergence monitor — runs for every key with an incumbent map,
+    // including ones too small to refit (they still have live claims).
+    const divergence = detectMapDivergence(key, groupRows, incumbent);
+    if (divergence) report.divergences.push(divergence);
 
     const fit = fitMapForRows(groupRows, incumbent);
     if (!fit) {
@@ -387,6 +456,39 @@ export async function runCalibrationRefit(
         notes: result.reason,
       });
       report.keysRejected++;
+    }
+  }
+
+  // Raise ONE aggregated cron alert when any key diverged — log_cron_alert
+  // dedupes OPEN alerts per (job_name, alert_type), so per-key alerts
+  // would collapse anyway; the message carries the per-key detail.
+  // 'DRIFT' is the allowed alert_type for model-quality drift (see
+  // cron_alerts CHECK constraint / migration 20261220000000).
+  if (!opts?.dryRun && report.divergences.length > 0) {
+    try {
+      const worst = [...report.divergences].sort(
+        (a, b) => Math.abs(b.divergence) - Math.abs(a.divergence)
+      );
+      const fmt = (d: CalibrationDivergence) =>
+        `${d.mapKey}: live ${(d.actualAccuracy * 100).toFixed(1)}% vs map-expected ` +
+        `${(d.expectedAccuracy * 100).toFixed(1)}% (n=${d.sampleSize}, ` +
+        `${d.divergence > 0 ? "+" : ""}${(d.divergence * 100).toFixed(1)}pp)`;
+      const detail = worst.slice(0, 5).map(fmt).join("; ");
+      const more = worst.length > 5 ? ` (+${worst.length - 5} more)` : "";
+      await supabase.rpc("log_cron_alert", {
+        p_job_name: "refit-calibration",
+        p_alert_type: "DRIFT",
+        p_severity: "WARNING",
+        p_message:
+          `Calibration divergence >${DIVERGENCE_THRESHOLD * 100}pp on ` +
+          `${worst.length} key(s): ${detail}${more}`,
+        p_metric_value: Math.abs(worst[0].divergence),
+        p_threshold: DIVERGENCE_THRESHOLD,
+      });
+      report.alertsFired = 1;
+    } catch (e: any) {
+      // Alerting is best-effort — never fail the refit over it.
+      console.error("[REFIT-CAL] divergence alert failed:", e?.message || e);
     }
   }
 

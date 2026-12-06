@@ -14,6 +14,15 @@
  *   Q3 — Double Chance "1X": market=dc, selection=1x,
  *        calibrated prob ≥ 0.88 → ~86.4% realized.
  *
+ * LIVE-STATUS (settled production data, ~3.1K decided rows as of
+ * 2026-12): the backtest hit rates above are NOT yet confirmed live —
+ * e.g. dnb|home at the Q1 gate realized ~57% (n=79 decided), dc|12
+ * ~76% overall (n=117), dc|1x ~69% (n=116). No dnb/dc threshold reaches
+ * ≥80% live with n≥30, so thresholds stay at the backtest values and
+ * the tiers are labelled honestly below; the weekly refit-calibration
+ * cron now raises a 'DRIFT' cron alert when a map's implied accuracy
+ * diverges >15pp from live (see calibration-refit.ts).
+ *
  * Pipeline (mirrors src/lib/tickets/ticket-of-day.ts):
  *   1. CALIBRATION — raw model_probability is mapped through
  *      calibrateProbability(market, p, selection) BEFORE thresholding;
@@ -46,22 +55,23 @@ export const TIER_INFO: Record<
   Q1: {
     label: "Draw-No-Bet Home",
     rule: "DNB home · calibrated prob ≥ 70%",
-    historicalHitRate: "~90.1% of decided bets (draws refund)",
-    note: "Walk-forward validated on 27K matches; ~14% of selections push (stake refunded).",
+    historicalHitRate: "Backtest ~90.1% of decided bets (draws refund); live verification pending",
+    note: "Walk-forward validated on 27K matches; ~14% of selections push (stake refunded). Live settled sample is still small — treat as backtest-tier until the divergence monitor clears it.",
   },
   Q2: {
     label: 'Double Chance "12" (no draw)',
     rule: 'DC 12 · calibrated prob ≥ 80%',
-    historicalHitRate: "~88.1%",
+    historicalHitRate: "Backtest ~88.1%; live verification pending",
+    note: "Live settled dc|12 is ~76% overall (n=117) — the ≥80% claim holds only in the top probability band so far.",
   },
   Q3: {
     label: 'Double Chance "1X"',
     rule: 'DC 1X · calibrated prob ≥ 88%',
-    historicalHitRate: "~86.4%",
+    historicalHitRate: "Backtest ~86.4%; live verification pending",
     // Honest caveat: the current dc|1x calibration map tops out at
     // ~0.87, so Q3 may stay empty until the map is refit on settled
     // production data (see calibration.ts header).
-    note: "Calibration map currently caps DC 1X near 87% — Q3 picks may be rare until recalibrated.",
+    note: "Calibration map currently caps DC 1X near 87% — Q3 picks may be rare until recalibrated. Live dc|1x is ~69% overall (n=116).",
   },
 };
 

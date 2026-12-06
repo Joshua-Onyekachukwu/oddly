@@ -5,8 +5,10 @@
  * docs/experiments/NINETY-PERCENT-RESEARCH.md, computed over upcoming
  * fixtures (default next 72h):
  *
- *   Q1 — DNB Home, calibrated prob ≥ 0.70  (~90.1% of decided bets;
- *        draws push/refund — see settledOutcome per pick)
+ *   Q1 — DNB Home, calibrated prob ≥ 0.70  (backtest ~90.1% of decided
+ *        bets; draws push/refund — see settledOutcome per pick. Live
+ *        settled data has NOT yet confirmed the backtest rates — see
+ *        TIER_INFO notes in qualified-picks.ts)
  *   Q2 — DC "12" (no draw), calibrated prob ≥ 0.80  (~88.1%)
  *   Q3 — DC "1X", calibrated prob ≥ 0.88  (~86.4%)
  *
