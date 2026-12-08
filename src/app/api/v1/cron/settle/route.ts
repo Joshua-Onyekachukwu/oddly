@@ -188,9 +188,46 @@ async function runSettlement(): Promise<SettleResult> {
     .limit(500);
 
   if (fixErr || !fixtures) throw new Error(`Failed to load fixtures: ${fixErr?.message}`);
-  console.log(`[SETTLE] Processing ${fixtures.length} finished fixtures...`);
 
-  const fixtureIds = fixtures.map((f) => f.id);
+  // Backlog sweep: finished fixtures OLDER than the 7-day window can still
+  // hold pending predictions (late result ingestion, backfill fixtures).
+  // Discover them via pending predictions so no decided match is stranded.
+  const pendingFixtureIds = new Set<string>();
+  for (let from = 0; from < 5000; from += 1000) {
+    const { data: pend } = await supabaseAdmin
+      .from("predictions")
+      .select("fixture_id")
+      .or("result.is.null,result.eq.pending")
+      .range(from, from + 999);
+    if (!pend || pend.length === 0) break;
+    for (const r of pend) if (r.fixture_id) pendingFixtureIds.add(r.fixture_id);
+    if (pend.length < 1000) break;
+  }
+  const recentIds = new Set(fixtures.map((f) => f.id));
+  const backlogIds = [...pendingFixtureIds].filter((id) => !recentIds.has(id));
+  const backlogFixtures: typeof fixtures = [];
+  for (let i = 0; i < backlogIds.length; i += 200) {
+    const { data: bf } = await supabaseAdmin
+      .from("fixtures")
+      .select(
+        `id, home_team_id, away_team_id, league_id, kickoff_time,
+         home_score, away_score, status,
+         home_team:teams!fixtures_home_team_id_fkey(id, canonical_name),
+         away_team:teams!fixtures_away_team_id_fkey(id, canonical_name)`
+      )
+      .in("id", backlogIds.slice(i, i + 200))
+      .eq("status", "finished")
+      .not("home_score", "is", null);
+    if (bf) backlogFixtures.push(...bf);
+  }
+
+  const allFixtures = [...fixtures, ...backlogFixtures];
+  console.log(
+    `[SETTLE] Processing ${allFixtures.length} finished fixtures ` +
+    `(${fixtures.length} recent + ${backlogFixtures.length} backlog)...`
+  );
+
+  const fixtureIds = allFixtures.map((f) => f.id);
   const { data: existingPreds } = await supabaseAdmin
     .from("predictions")
     .select("id, fixture_id, market, selection, model_probability, model_version, confidence_tier, result")
@@ -221,7 +258,7 @@ async function runSettlement(): Promise<SettleResult> {
   const settlementEvents: any[] = [];
   const feedRows: any[] = [];
 
-  for (const fixture of fixtures) {
+  for (const fixture of allFixtures) {
     const preds = predByFixture[fixture.id] || [];
     if (preds.length === 0) continue;
 
@@ -504,7 +541,7 @@ async function runSettlement(): Promise<SettleResult> {
     `(${ensembleHits} ensemble, ${ensembleMisses} fallback, ${eventsWritten} audit events) (${duration}ms)`
   );
 
-  return { settled, correct, incorrect, voided, undetermined, archived, ensembleHits, ensembleMisses, fixturesProcessed: fixtures.length };
+  return { settled, correct, incorrect, voided, undetermined, archived, ensembleHits, ensembleMisses, fixturesProcessed: allFixtures.length };
 }
 
 export async function POST(request: NextRequest) {
