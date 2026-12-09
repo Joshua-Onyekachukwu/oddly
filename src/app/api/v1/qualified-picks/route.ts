@@ -1,16 +1,19 @@
 /**
  * GET /api/v1/qualified-picks
  *
- * "Qualified predictions" — the validated high-confidence tiers from
- * docs/experiments/NINETY-PERCENT-RESEARCH.md, computed over upcoming
- * fixtures (default next 72h):
+ * "Qualified predictions" — high-confidence tiers computed over
+ * upcoming fixtures (default next 72h). Tier gates live in
+ * src/lib/predictions/qualified-picks.ts (TIER_THRESHOLD /
+ * TIER_SUSPENDED / TIER_INFO are the source of truth):
  *
- *   Q1 — DNB Home, calibrated prob ≥ 0.70  (backtest ~90.1% of decided
- *        bets; draws push/refund — see settledOutcome per pick. Live
- *        settled data has NOT yet confirmed the backtest rates — see
- *        TIER_INFO notes in qualified-picks.ts)
- *   Q2 — DC "12" (no draw), calibrated prob ≥ 0.80  (~88.1%)
- *   Q3 — DC "1X", calibrated prob ≥ 0.88  (~86.4%)
+ *   Q1 — DNB Home, calibrated prob ≥ 0.70  (SUSPENDED — live settled
+ *        data diverged from the ~90% backtest claim; see TIER_SUSPENDED)
+ *   Q2 — DC "12" (no draw), calibrated prob ≥ 0.80  (~88.1% backtest)
+ *   Q3 — DC "1X", calibrated prob ≥ 0.88  (~86.4% backtest)
+ *   Q4 — OU Over 0.5, calibrated prob ≥ 0.75  (~94.5% live, n=128)
+ *   Q5 — OU Under 4.5, calibrated prob ≥ 0.70  (~80.0% live, n=85)
+ *   Q6 — OU Over 1.5, calibrated prob ≥ 0.70  (~84.0% live, n=50)
+ *   Q7 — HomeGoals Over 0.5, calibrated prob ≥ 0.80  (~82.5% live, n=40)
  *
  * Selection logic lives in src/lib/predictions/qualified-picks.ts
  * (pure). Candidates come from fetchRolloverCandidates — the same
@@ -27,15 +30,17 @@
  * Response shape (successResponse wrapper → { success, data }):
  * {
  *   tiers: {
- *     Q1: QualifiedPick[],   // DNB home
+ *     Q1: QualifiedPick[],   // DNB home (suspended — always empty)
  *     Q2: QualifiedPick[],   // DC 12
  *     Q3: QualifiedPick[],   // DC 1X
+ *     Q4..Q7: QualifiedPick[], // live-validated extreme totals lines
  *   },
  *   stats: {
- *     candidatesScanned, qualifiedPerTier: {Q1,Q2,Q3},
+ *     candidatesScanned, qualifiedPerTier: {Q1..Q7},
  *     marketAgreementRejected,
  *     window: { from, to },
  *   },
+ *   tierInfo: TIER_INFO,    // labels/rules/honesty notes per tier
  *   generatedAt: string,
  * }
  *
@@ -60,6 +65,8 @@ import {
   selectQualifiedPicks,
   normalizeSelection,
   QualifiedPickInput,
+  TIER_MARKETS,
+  TIER_INFO,
 } from "@/lib/predictions/qualified-picks";
 import { primeCalibrationOverrides } from "@/lib/models/calibration";
 
@@ -109,12 +116,13 @@ export async function GET(request: NextRequest) {
       if (prev == null || c.odds > prev) oddsByKey.set(key, c.odds);
     }
 
-    // Feed every latest dnb/dc prediction into the selector — including
-    // rows with NO odds (they qualify flagged `no_market_price`).
+    // Feed every latest tier-market prediction into the selector —
+    // including rows with NO odds (they qualify flagged
+    // `no_market_price`).
     const inputs: QualifiedPickInput[] = [];
     for (const p of bundle.latestPreds) {
       const market = canonicalMarket(p.market);
-      if (market !== "dnb" && market !== "dc") continue;
+      if (!TIER_MARKETS.has(market)) continue;
       const sel = normalizeSelection(market, p.selection);
       if (!sel) continue;
 
@@ -150,6 +158,7 @@ export async function GET(request: NextRequest) {
         ...stats,
         window: { from: windowFrom.toISOString(), to: windowTo.toISOString() },
       },
+      tierInfo: TIER_INFO,
       generatedAt: new Date().toISOString(),
     });
     addRateLimitHeaders(response, rl.remaining, rl.resetAt);

@@ -9,18 +9,29 @@
  *        calibrated P(home) ≥ 0.70 → ~90.1% realized on DECIDED bets
  *        (draws are pushes/refunds under standard DNB settlement —
  *        see `settledOutcome` on each pick; pushes are never losses).
+ *        STATUS: SUSPENDED — see TIER_SUSPENDED below.
  *   Q2 — Double Chance "12" (no draw): market=dc, selection=12,
  *        calibrated prob ≥ 0.80 → ~88.1% realized.
  *   Q3 — Double Chance "1X": market=dc, selection=1x,
  *        calibrated prob ≥ 0.88 → ~86.4% realized.
+ *   Q4 — OU Over 0.5:        market=ou, selection=over_0.5,
+ *        calibrated prob ≥ 0.75 → ~94.5% live (n=128).
+ *   Q5 — OU Under 4.5:       market=ou, selection=under_4.5,
+ *        calibrated prob ≥ 0.70 → ~80.0% live (n=85, borderline).
+ *   Q6 — OU Over 1.5:        market=ou, selection=over_1.5,
+ *        calibrated prob ≥ 0.70 → ~84.0% live (n=50).
+ *   Q7 — HomeGoals Over 0.5: market=homegoals, selection=over_0.5,
+ *        calibrated prob ≥ 0.80 → ~82.5% live (n=40, marginal).
  *
- * LIVE-STATUS (settled production data, ~3.1K decided rows as of
- * 2026-12): the backtest hit rates above are NOT yet confirmed live —
- * e.g. dnb|home at the Q1 gate realized ~57% (n=79 decided), dc|12
- * ~76% overall (n=117), dc|1x ~69% (n=116). No dnb/dc threshold reaches
- * ≥80% live with n≥30, so thresholds stay at the backtest values and
- * the tiers are labelled honestly below; the weekly refit-calibration
- * cron now raises a 'DRIFT' cron alert when a map's implied accuracy
+ * LIVE-STATUS (settled production data, ~3.4K decided rows as of
+ * 2026-12, re-audited): the dnb/dc backtest hit rates did NOT
+ * replicate live — dnb|home realized ~60–67% across every calibrated
+ * band (best band n=49 decided @67.3%; no threshold reaches ≥80% with
+ * n≥30), so Q1 is SUSPENDED via TIER_SUSPENDED (machinery retained —
+ * re-enable by removing it from the set). The only live-validated
+ * ≥80% combos are extreme totals lines (Q4–Q7 above), which is why
+ * the engine now covers ou/homegoals. The weekly refit-calibration
+ * cron raises a 'DRIFT' cron alert when a map's implied accuracy
  * diverges >15pp from live (see calibration-refit.ts).
  *
  * Pipeline (mirrors src/lib/tickets/ticket-of-day.ts):
@@ -40,9 +51,29 @@ import { calibrateProbability } from "../models/calibration";
 
 // ─── Public types ─────────────────────────────────────────────────────
 
-export type QualifiedTier = "Q1" | "Q2" | "Q3";
+export type QualifiedTier = "Q1" | "Q2" | "Q3" | "Q4" | "Q5" | "Q6" | "Q7";
 
-export const QUALIFIED_TIERS: readonly QualifiedTier[] = ["Q1", "Q2", "Q3"];
+export const QUALIFIED_TIERS: readonly QualifiedTier[] = [
+  "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7",
+];
+
+/**
+ * Tiers gated OFF despite having a threshold. Q1 (DNB home) was
+ * suspended after the live settled audit: the ~90% backtest claim
+ * realized only ~60–67% across every calibrated-probability band
+ * (largest decided sample n=49 @67.3%; the best raw band, p≥0.85,
+ * was 83.3% but n=6 — far below the n≥30 evidence bar). No live
+ * threshold qualifies, so the tier emits no picks until the
+ * calibration refit / drift monitor produces evidence to re-enable.
+ * The tier machinery (normalization, threshold, settlement semantics)
+ * is fully retained — removing "Q1" from this set re-enables it.
+ */
+export const TIER_SUSPENDED: ReadonlySet<QualifiedTier> = new Set(["Q1"]);
+
+/** Canonical markets that can produce a qualified pick. */
+export const TIER_MARKETS: ReadonlySet<string> = new Set([
+  "dnb", "dc", "ou", "homegoals",
+]);
 
 /** |calibrated − implied| tolerance — identical to TICKET_OF_DAY_CONFIG. */
 export const MARKET_AGREEMENT_TOLERANCE = 0.08;
@@ -55,14 +86,14 @@ export const TIER_INFO: Record<
   Q1: {
     label: "Draw-No-Bet Home",
     rule: "DNB home · calibrated prob ≥ 70%",
-    historicalHitRate: "Backtest ~90.1% of decided bets (draws refund); live verification pending",
-    note: "Walk-forward validated on 27K matches; ~14% of selections push (stake refunded). Live settled sample is still small — treat as backtest-tier until the divergence monitor clears it.",
+    historicalHitRate: "SUSPENDED — backtest ~90.1% did not replicate live (~60–67% at every calibrated band)",
+    note: "Live settled audit (~3.4K rows): no calibrated threshold reaches ≥80% with n≥30 (best decided band n=49 @67.3%). Tier is gated off via TIER_SUSPENDED; machinery retained for re-enablement.",
   },
   Q2: {
     label: 'Double Chance "12" (no draw)',
     rule: 'DC 12 · calibrated prob ≥ 80%',
     historicalHitRate: "Backtest ~88.1%; live verification pending",
-    note: "Live settled dc|12 is ~76% overall (n=117) — the ≥80% claim holds only in the top probability band so far.",
+    note: "Live settled dc|12 is ~74% overall (n=133); at the ≥0.80 gate only n=6 (100%) — far too small to confirm. Backtest-tier until the live sample grows.",
   },
   Q3: {
     label: 'Double Chance "1X"',
@@ -71,7 +102,31 @@ export const TIER_INFO: Record<
     // Honest caveat: the current dc|1x calibration map tops out at
     // ~0.87, so Q3 may stay empty until the map is refit on settled
     // production data (see calibration.ts header).
-    note: "Calibration map currently caps DC 1X near 87% — Q3 picks may be rare until recalibrated. Live dc|1x is ~69% overall (n=116).",
+    note: "Calibration map currently caps DC 1X near 87% — Q3 picks may be rare until recalibrated. Live dc|1x is ~71% overall (n=112).",
+  },
+  Q4: {
+    label: "OU Over 0.5",
+    rule: "Totals over 0.5 · calibrated prob ≥ 75%",
+    historicalHitRate: "Live-verified ~94.5% (n=128 settled at gate)",
+    note: "Extreme line — over 0.5 only loses on a 0-0. Live-validated on settled production data (raw ≥0.9 band: 96.2%, n=52). .5 lines cannot push. Odds feeds rarely price 0.5 lines, so picks often carry no_market_price.",
+  },
+  Q5: {
+    label: "OU Under 4.5",
+    rule: "Totals under 4.5 · calibrated prob ≥ 70%",
+    historicalHitRate: "Live-verified ~80.0% (n=85 settled at gate) — borderline",
+    note: "Hits the ≥80% bar but with the thinnest margin of the live-validated set; under_4.5 cal saturates near 0.715 so the gate ≈ raw ≥0.91. Treat as the weakest qualified tier.",
+  },
+  Q6: {
+    label: "OU Over 1.5",
+    rule: "Totals over 1.5 · calibrated prob ≥ 70%",
+    historicalHitRate: "Live-verified ~84.0% (n=50 settled at gate)",
+    note: "Live-validated on settled production data; consistent ~82–84% across raw ≥0.7–0.9 bands.",
+  },
+  Q7: {
+    label: "Home Goals Over 0.5",
+    rule: "Home team over 0.5 goals · calibrated prob ≥ 80%",
+    historicalHitRate: "Live-verified ~82.5% (n=40 settled at gate) — marginal",
+    note: "Smallest live sample of the validated set; homegoals has no calibration map so calibrated = raw (identity). Re-check if the sample grows.",
   },
 };
 
@@ -103,9 +158,9 @@ export interface QualifiedPick {
   fixtureId: string;
   fixtureLabel?: string;
   kickoffTime?: string | null;
-  /** Canonical market key ("dnb" | "dc"). */
+  /** Canonical market key ("dnb" | "dc" | "ou" | "homegoals"). */
   market: string;
-  /** Normalized selection key ("home" | "12" | "1x"). */
+  /** Normalized selection key ("home" | "12" | "1x" | "over_0.5" | ...). */
   selection: string;
   tier: QualifiedTier;
   /** Pre-calibration model probability. */
@@ -133,7 +188,7 @@ export interface QualifiedPick {
 }
 
 export interface QualifiedPicksStats {
-  /** Prediction rows in eligible markets (dnb/dc) that were scanned. */
+  /** Prediction rows in tier-eligible markets that were scanned. */
   candidatesScanned: number;
   qualifiedPerTier: Record<QualifiedTier, number>;
   /** Rows dropped because calibrated prob disagreed with market odds. */
@@ -147,7 +202,9 @@ export interface QualifiedPicksResult {
 
 // ─── Selection normalization ──────────────────────────────────────────
 
-type NormalizedSelection = "home" | "away" | "draw" | "12" | "1x" | "x2" | "yes" | "no";
+type NormalizedSelection =
+  | "home" | "away" | "draw" | "12" | "1x" | "x2" | "yes" | "no"
+  | `over_${string}` | `under_${string}`;
 
 const DC_ALIASES: Record<string, "12" | "1x" | "x2"> = {
   "12": "12", "1_2": "12", home_away: "12", home_or_away: "12",
@@ -178,6 +235,12 @@ export function normalizeSelection(market: string, selection: string): Normalize
   if (m === "dc") {
     return DC_ALIASES[s] ?? null;
   }
+  // Totals-style markets: selections are line+side keys like
+  // "over_0.5" / "under_4.5" (spaces/dashes already folded to "_").
+  if (m === "ou" || m === "homegoals" || m === "awaygoals") {
+    if (/^(over|under)_\d+(\.\d+)?$/.test(s)) return s as NormalizedSelection;
+    return null;
+  }
   return null;
 }
 
@@ -186,13 +249,22 @@ function tierFor(market: string, sel: NormalizedSelection | null): QualifiedTier
   if (market === "dnb" && sel === "home") return "Q1";
   if (market === "dc" && sel === "12") return "Q2";
   if (market === "dc" && sel === "1x") return "Q3";
+  // Live-validated extreme totals lines (see TIER_INFO / header).
+  if (market === "ou" && sel === "over_0.5") return "Q4";
+  if (market === "ou" && sel === "under_4.5") return "Q5";
+  if (market === "ou" && sel === "over_1.5") return "Q6";
+  if (market === "homegoals" && sel === "over_0.5") return "Q7";
   return null;
 }
 
 const TIER_THRESHOLD: Record<QualifiedTier, number> = {
-  Q1: 0.7, // DNB home — doc §2/§6: fin[0] ≥ 0.70 → 90.1% decided
+  Q1: 0.7, // DNB home — SUSPENDED (TIER_SUSPENDED); backtest value retained
   Q2: 0.8, // DC 12 — doc §2/§6: h+a ≥ 0.80 → 88.1%
   Q3: 0.88, // DC 1X — doc §2/§6: h+d ≥ 0.88 → 86.4%
+  Q4: 0.75, // OU over 0.5 — live n=128 @94.5% (cal≥0.75 ≈ raw≥0.79)
+  Q5: 0.7, // OU under 4.5 — live n=85 @80.0% (cal saturates ~0.715)
+  Q6: 0.7, // OU over 1.5 — live n=50 @84.0%
+  Q7: 0.8, // HomeGoals over 0.5 — live n=40 @82.5% (identity calibration)
 };
 
 // ─── DNB settlement ───────────────────────────────────────────────────
@@ -231,6 +303,13 @@ export interface QualifiedPicksOptions {
    * were fit on post-recalibration probabilities.
    */
   disableCalibration?: boolean;
+  /**
+   * Test/diagnostic escape hatch — include tiers listed in
+   * TIER_SUSPENDED (currently Q1). Production callers must leave this
+   * false: suspended tiers are gated off because their live settled
+   * hit rates diverged from the backtest claims.
+   */
+  includeSuspendedTiers?: boolean;
 }
 
 /**
@@ -244,10 +323,14 @@ export function selectQualifiedPicks(
   inputs: QualifiedPickInput[],
   options?: QualifiedPicksOptions
 ): QualifiedPicksResult {
-  const tiers: Record<QualifiedTier, QualifiedPick[]> = { Q1: [], Q2: [], Q3: [] };
+  const tiers = Object.fromEntries(
+    QUALIFIED_TIERS.map((t) => [t, [] as QualifiedPick[]])
+  ) as Record<QualifiedTier, QualifiedPick[]>;
   const stats: QualifiedPicksStats = {
     candidatesScanned: 0,
-    qualifiedPerTier: { Q1: 0, Q2: 0, Q3: 0 },
+    qualifiedPerTier: Object.fromEntries(
+      QUALIFIED_TIERS.map((t) => [t, 0])
+    ) as Record<QualifiedTier, number>,
     marketAgreementRejected: 0,
   };
 
@@ -255,7 +338,7 @@ export function selectQualifiedPicks(
 
   for (const row of inputs) {
     const market = canonicalMarket(row.market);
-    if (market !== "dnb" && market !== "dc") continue; // only tier markets
+    if (!TIER_MARKETS.has(market)) continue; // only tier markets
 
     const prob = Number(row.modelProbability);
     if (!Number.isFinite(prob) || prob <= 0 || prob >= 1) continue;
@@ -270,6 +353,11 @@ export function selectQualifiedPicks(
     seen.add(dedupeKey);
 
     stats.candidatesScanned++;
+
+    // Suspended tiers (live/backtest divergence — see TIER_SUSPENDED)
+    // are counted as scanned but never qualified; the tier machinery
+    // is retained so removing the tier from TIER_SUSPENDED re-enables it.
+    if (TIER_SUSPENDED.has(tier) && !options?.includeSuspendedTiers) continue;
 
     // ── Stage 1: calibration BEFORE thresholding ──────────────────────
     const calibratedProb = options?.disableCalibration

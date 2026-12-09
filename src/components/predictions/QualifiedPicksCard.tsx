@@ -3,10 +3,11 @@
 /**
  * "Qualified Picks" card — GET /api/v1/qualified-picks.
  *
- * Surfaces the validated high-confidence tiers from
- * docs/experiments/NINETY-PERCENT-RESEARCH.md (walk-forward replay over
- * 27,314 matches): Q1 DNB-Home ≥70%, Q2 DC-12 ≥80%, Q3 DC-1X ≥88% —
- * all on post-calibration probabilities with a market-agreement check.
+ * Surfaces the high-confidence tiers from
+ * src/lib/predictions/qualified-picks.ts: Q1 DNB-Home (suspended —
+ * live data diverged from backtest), Q2 DC-12, Q3 DC-1X, and the
+ * live-validated extreme totals tiers Q4–Q7 — all on post-calibration
+ * probabilities with a market-agreement check.
  *
  * The endpoint is admin-only (mirrors /api/v1/predictions), so this
  * card renders nothing for sessions that get 401/403 — predictions
@@ -45,15 +46,26 @@ interface QualifiedPicksResponse {
     marketAgreementRejected: number;
     window: { from: string; to: string };
   };
+  tierInfo?: Record<
+    QualifiedTier,
+    { label: string; rule: string; historicalHitRate: string; note?: string }
+  >;
   generatedAt: string;
 }
 
-const TIER_ORDER: QualifiedTier[] = ["Q1", "Q2", "Q3"];
+const TIER_ORDER: QualifiedTier[] = ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7"];
 
-const TIER_BADGE: Record<QualifiedTier, { variant: "success" | "default" | "warning" | "info"; className?: string }> = {
-  Q1: { variant: "success" },
+const TIER_BADGE: Record<
+  QualifiedTier,
+  { variant: "success" | "default" | "warning" | "info"; className?: string }
+> = {
+  Q1: { variant: "warning" }, // suspended
   Q2: { variant: "info" },
   Q3: { variant: "default" },
+  Q4: { variant: "success" },
+  Q5: { variant: "success" },
+  Q6: { variant: "success" },
+  Q7: { variant: "info" },
 };
 
 // Canonical market keys → BettingTooltip glossary keys (same map as
@@ -64,7 +76,15 @@ const MARKET_TERMS: Record<string, string> = {
   btts: "BTTS", both_teams_to_score: "BTTS",
   dc: "DC", double_chance: "DC",
   dnb: "DNB", draw_no_bet: "DNB",
+  homegoals: "HomeGoals", home_goals: "HomeGoals",
+  awaygoals: "AwayGoals", away_goals: "AwayGoals",
 };
+
+// Glossary/SHORT_LABELS keys are capitalized ("Over_0.5", "Home") —
+// selections arrive lowercase from the API.
+function glossaryTerm(raw: string): string {
+  return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : raw;
+}
 
 function formatKickoff(iso?: string | null): string {
   if (!iso) return "";
@@ -91,8 +111,8 @@ function PickRow({ pick }: { pick: QualifiedPick }) {
           {pick.kickoffTime && <span>{formatKickoff(pick.kickoffTime)} · </span>}
           <BettingTooltip term={marketTerm}>{getMarketLabel(marketTerm)}</BettingTooltip>
           {" · "}
-          <BettingTooltip term={pick.selection}>
-            {getSelectionLabel(pick.selection)}
+          <BettingTooltip term={glossaryTerm(pick.selection)}>
+            {getSelectionLabel(glossaryTerm(pick.selection))}
           </BettingTooltip>
           {noPrice ? (
             <span className="ml-[4px] text-amber-600">· no market price</span>
@@ -261,7 +281,7 @@ export default function QualifiedPicksCard() {
 
       {data && !loading && !error && (
         <p className="text-[10px] text-gray-300 mt-[10px]">
-          Scanned {data.stats.candidatesScanned} dnb/dc predictions
+          Scanned {data.stats.candidatesScanned} tier-market predictions
           {data.stats.marketAgreementRejected > 0 &&
             ` · ${data.stats.marketAgreementRejected} dropped on market disagreement`}
           {" · "}next {Math.round(
