@@ -372,7 +372,13 @@ export default async function TrackRecordPage() {
                     ODDLY settles every prediction publicly — what you see here is
                     the same data shown inside the app.
                   </p>
-                  <div className="flex items-center justify-center gap-[12px]">
+                  <div className="flex flex-wrap items-center justify-center gap-[12px]">
+                    <Link
+                      href="/locks"
+                      className="h-[44px] px-[24px] rounded-full bg-[#BFFF00] text-[#0A0F1C] text-[14px] font-semibold inline-flex items-center transition-all hover:brightness-110 active:scale-[0.98]"
+                    >
+                      See Locks &amp; Edges
+                    </Link>
                     <Link
                       href="/signup"
                       className="h-[44px] px-[24px] rounded-full bg-[#BFFF00] text-[#0A0F1C] text-[14px] font-semibold inline-flex items-center transition-all hover:brightness-110 active:scale-[0.98]"

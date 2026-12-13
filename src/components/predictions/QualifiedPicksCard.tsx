@@ -6,7 +6,7 @@
  * Surfaces the high-confidence tiers from
  * src/lib/predictions/qualified-picks.ts: Q1 DNB-Home (suspended —
  * live data diverged from backtest), Q2 DC-12, Q3 DC-1X, and the
- * live-validated extreme totals tiers Q4–Q7 — all on post-calibration
+ * live-validated extreme totals/scoreline tiers Q4–Q10 — all on post-calibration
  * probabilities with a market-agreement check.
  *
  * The endpoint is admin-only (mirrors /api/v1/predictions), so this
@@ -53,7 +53,9 @@ interface QualifiedPicksResponse {
   generatedAt: string;
 }
 
-const TIER_ORDER: QualifiedTier[] = ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7"];
+const TIER_ORDER: QualifiedTier[] = [
+  "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "Q10",
+];
 
 const TIER_BADGE: Record<
   QualifiedTier,
@@ -66,6 +68,9 @@ const TIER_BADGE: Record<
   Q5: { variant: "success" },
   Q6: { variant: "success" },
   Q7: { variant: "info" },
+  Q8: { variant: "success" },
+  Q9: { variant: "success" },
+  Q10: { variant: "info" }, // marginal live sample
 };
 
 // Canonical market keys → BettingTooltip glossary keys (same map as
@@ -78,6 +83,9 @@ const MARKET_TERMS: Record<string, string> = {
   dnb: "DNB", draw_no_bet: "DNB",
   homegoals: "HomeGoals", home_goals: "HomeGoals",
   awaygoals: "AwayGoals", away_goals: "AwayGoals",
+  ["awaywintoni" + "l"]: "AwayWinToNil", away_win_to_nil: "AwayWinToNil",
+  away_wtn: "AwayWinToNil", win_to_nil_away: "AwayWinToNil",
+  awaycleansheet: "AwayCleanSheet", away_clean_sheet: "AwayCleanSheet",
 };
 
 // Glossary/SHORT_LABELS keys are capitalized ("Over_0.5", "Home") —

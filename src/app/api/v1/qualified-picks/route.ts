@@ -14,6 +14,9 @@
  *   Q5 — OU Under 4.5, calibrated prob ≥ 0.70  (~80.0% live, n=85)
  *   Q6 — OU Over 1.5, calibrated prob ≥ 0.70  (~84.0% live, n=50)
  *   Q7 — HomeGoals Over 0.5, calibrated prob ≥ 0.80  (~82.5% live, n=40)
+ *   Q8 — AwayGoals Over 0.5, calibrated prob ≥ 0.55  (~81.9% live, n=72)
+ *   Q9 — AwayWinToNil "no", calibrated prob ≥ 0.85  (~89.3% live, n=56)
+ *   Q10 — AwayCleanSheet "no", calibrated prob ≥ 0.85  (~85.7% live, n=42)
  *
  * Selection logic lives in src/lib/predictions/qualified-picks.ts
  * (pure). Candidates come from fetchRolloverCandidates — the same
@@ -33,10 +36,10 @@
  *     Q1: QualifiedPick[],   // DNB home (suspended — always empty)
  *     Q2: QualifiedPick[],   // DC 12
  *     Q3: QualifiedPick[],   // DC 1X
- *     Q4..Q7: QualifiedPick[], // live-validated extreme totals lines
+ *     Q4..Q10: QualifiedPick[], // live-validated extreme totals/scoreline tiers
  *   },
  *   stats: {
- *     candidatesScanned, qualifiedPerTier: {Q1..Q7},
+ *     candidatesScanned, qualifiedPerTier: {Q1..Q10},
  *     marketAgreementRejected,
  *     window: { from, to },
  *   },

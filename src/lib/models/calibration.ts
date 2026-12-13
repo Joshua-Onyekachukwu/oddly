@@ -375,6 +375,44 @@ export function resetCalibrationOverridesForTests(): void {
   lastOverrideError = null;
 }
 
+/**
+ * The effective calibration tables currently in force — built-in
+ * CALIBRATION_MAPS with any DB champion overrides merged on top.
+ * Used by /api/v1/calibration-maps to ship the active maps to client
+ * components (the module is isomorphic: no server-only imports).
+ */
+export function getEffectiveCalibrationMaps(): Record<string, CalibrationMap> {
+  return { ...CALIBRATION_MAPS, ...(overrideMaps ?? {}) };
+}
+
+/**
+ * Install externally supplied maps as the override layer. Used by client
+ * components that received the active maps from /api/v1/calibration-maps
+ * — passing the full effective map set is safe because lookup prefers
+ * these entries and falls back to CALIBRATION_MAPS for any missing key.
+ * Entries without ≥2 finite points are dropped. Never throws.
+ */
+export function installCalibrationMaps(
+  maps: Record<string, CalibrationMap> | null | undefined
+): void {
+  if (!maps || typeof maps !== "object") return;
+  const clean: Record<string, CalibrationMap> = {};
+  for (const [key, map] of Object.entries(maps)) {
+    const points = map?.points;
+    if (
+      Array.isArray(points) &&
+      points.length >= 2 &&
+      points.every(
+        (p) => p && Number.isFinite(p.p) && Number.isFinite(p.calibrated)
+      )
+    ) {
+      clean[key] = { points: [...points].sort((a, b) => a.p - b.p) };
+    }
+  }
+  overrideMaps = clean;
+  overrideLoadedAt = Date.now();
+}
+
 /** Lookup order: DB champion override → built-in constant → fallback. */
 function lookupMap(key: string): CalibrationMap | undefined {
   return overrideMaps?.[key] ?? CALIBRATION_MAPS[key];

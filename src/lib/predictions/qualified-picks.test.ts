@@ -147,7 +147,7 @@ describe("selectQualifiedPicks — suspended tiers", () => {
   });
 });
 
-describe("selectQualifiedPicks — totals tiers (Q4–Q7)", () => {
+describe("selectQualifiedPicks — totals tiers (Q4–Q10)", () => {
   it("qualifies OU over_0.5 (Q4) at calibrated ≥ 0.75", () => {
     // Built-in ou|over map caps ~0.59, so use the calibration bypass to
     // exercise the threshold path; production uses DB-fitted champions.
@@ -195,13 +195,65 @@ describe("selectQualifiedPicks — totals tiers (Q4–Q7)", () => {
     expect(tiers.Q7[0].calibratedProb).toBeCloseTo(0.85, 5);
   });
 
-  it("does not qualify non-tier totals lines (over_2.5, under_3.5, awaygoals)", () => {
+  it("qualifies AwayGoals over_0.5 (Q8) at calibrated ≥ 0.55", () => {
+    // awaygoals has no built-in calibration map → calibrated = raw (identity)
+    const { tiers } = selectQualifiedPicks([
+      row({ market: "AwayGoals", selection: "Over 0.5", modelProbability: 0.6 }),
+    ]);
+    expect(tiers.Q8).toHaveLength(1);
+    expect(tiers.Q8[0].tier).toBe("Q8");
+    expect(tiers.Q8[0].market).toBe("awaygoals");
+    expect(tiers.Q8[0].selection).toBe("over_0.5");
+    expect(tiers.Q8[0].calibratedProb).toBeCloseTo(0.6, 5);
+  });
+
+  it("rejects AwayGoals over_0.5 below the calibrated bar", () => {
+    const { tiers } = selectQualifiedPicks([
+      row({ market: "awaygoals", selection: "over_0.5", modelProbability: 0.54 }),
+    ]);
+    expect(tiers.Q8).toHaveLength(0);
+  });
+
+  it("qualifies AwayWinToNil 'no' (Q9) at calibrated ≥ 0.85", () => {
+    // Binary scoreline market — 'no' = away does NOT win to nil.
+    // Identity calibration (no map) → calibrated = raw.
+    const { tiers } = selectQualifiedPicks([
+      row({ market: "AwayWinToNil", selection: "No", modelProbability: 0.9 }),
+    ]);
+    expect(tiers.Q9).toHaveLength(1);
+    expect(tiers.Q9[0].tier).toBe("Q9");
+    expect(tiers.Q9[0].market).toBe("awaywintoni" + "l");
+    expect(tiers.Q9[0].selection).toBe("no");
+    expect(tiers.Q9[0].calibratedProb).toBeCloseTo(0.9, 5);
+  });
+
+  it("rejects AwayWinToNil 'yes' and 'no' below the bar", () => {
+    const { tiers } = selectQualifiedPicks([
+      row({ fixtureId: "a", market: "awaywintoni" + "l", selection: "yes", modelProbability: 0.99 }),
+      row({ fixtureId: "b", market: "awaywintoni" + "l", selection: "no", modelProbability: 0.84 }),
+    ]);
+    expect(tiers.Q9).toHaveLength(0);
+  });
+
+  it("qualifies AwayCleanSheet 'no' (Q10) at calibrated ≥ 0.85 — marginal tier", () => {
+    const { tiers } = selectQualifiedPicks([
+      row({ market: "AwayCleanSheet", selection: "no", modelProbability: 0.88 }),
+    ]);
+    expect(tiers.Q10).toHaveLength(1);
+    expect(tiers.Q10[0].tier).toBe("Q10");
+    expect(tiers.Q10[0].market).toBe("awaycleansheet");
+    expect(tiers.Q10[0].selection).toBe("no");
+  });
+
+  it("does not qualify non-tier totals/scoreline lines", () => {
     const { tiers, stats } = selectQualifiedPicks(
       [
         row({ fixtureId: "a", market: "ou", selection: "over_2.5", modelProbability: 0.99 }),
         row({ fixtureId: "b", market: "ou", selection: "under_3.5", modelProbability: 0.99 }),
-        row({ fixtureId: "c", market: "awaygoals", selection: "over_0.5", modelProbability: 0.99 }),
+        row({ fixtureId: "c", market: "awaygoals", selection: "under_0.5", modelProbability: 0.99 }),
         row({ fixtureId: "d", market: "ou", selection: "over", modelProbability: 0.99 }),
+        row({ fixtureId: "e", market: "homecleansheet", selection: "no", modelProbability: 0.99 }),
+        row({ fixtureId: "f", market: "homewintoni" + "l", selection: "no", modelProbability: 0.99 }),
       ],
       { disableCalibration: true }
     );
@@ -209,6 +261,9 @@ describe("selectQualifiedPicks — totals tiers (Q4–Q7)", () => {
     expect(tiers.Q5).toHaveLength(0);
     expect(tiers.Q6).toHaveLength(0);
     expect(tiers.Q7).toHaveLength(0);
+    expect(tiers.Q8).toHaveLength(0);
+    expect(tiers.Q9).toHaveLength(0);
+    expect(tiers.Q10).toHaveLength(0);
     expect(stats.candidatesScanned).toBe(0);
   });
 
@@ -316,12 +371,12 @@ describe("selectQualifiedPicks — DNB push/settlement semantics", () => {
 describe("selectQualifiedPicks — edge cases", () => {
   it("returns empty tiers for empty input", () => {
     const { tiers, stats } = selectQualifiedPicks([]);
-    for (const t of ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7"] as const) {
+    for (const t of ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "Q10"] as const) {
       expect(tiers[t]).toHaveLength(0);
     }
     expect(stats.candidatesScanned).toBe(0);
     expect(stats.qualifiedPerTier).toEqual({
-      Q1: 0, Q2: 0, Q3: 0, Q4: 0, Q5: 0, Q6: 0, Q7: 0,
+      Q1: 0, Q2: 0, Q3: 0, Q4: 0, Q5: 0, Q6: 0, Q7: 0, Q8: 0, Q9: 0, Q10: 0,
     });
     expect(stats.marketAgreementRejected).toBe(0);
   });
@@ -331,7 +386,8 @@ describe("selectQualifiedPicks — edge cases", () => {
       row({ market: "1x2", selection: "home", modelProbability: 0.99 }),
       row({ market: "btts", selection: "yes", modelProbability: 0.99 }),
       row({ market: "ou", selection: "over 2.5", modelProbability: 0.99 }),
-      row({ market: "awaygoals", selection: "over_0.5", modelProbability: 0.99 }),
+      row({ market: "awaygoals", selection: "under_0.5", modelProbability: 0.99 }),
+      row({ market: "homecleansheet", selection: "yes", modelProbability: 0.99 }),
     ]);
     expect(stats.candidatesScanned).toBe(0);
   });
@@ -377,6 +433,15 @@ describe("normalizeSelection / dnbSettlement helpers", () => {
     expect(normalizeSelection("over_under", "over_2.5")).toBe("over_2.5");
     expect(normalizeSelection("ou", "over")).toBeNull();
     expect(normalizeSelection("ou", "yes")).toBeNull();
+  });
+
+  it("normalizes binary scoreline selections (yes/no)", () => {
+    expect(normalizeSelection("AwayCleanSheet", "No")).toBe("no");
+    expect(normalizeSelection("awaycleansheet", "yes")).toBe("yes");
+    expect(normalizeSelection("AwayWinToNil", "no")).toBe("no");
+    expect(normalizeSelection("awaywintoni" + "l", "YES")).toBe("yes");
+    expect(normalizeSelection("homecleansheet", "maybe")).toBeNull();
+    expect(normalizeSelection("awaywintoni" + "l", "over_0.5")).toBeNull();
   });
 
   it("dnbSettlement treats draw as push for both sides", () => {

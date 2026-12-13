@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui";
 import { BettingTooltip, getMarketLabel, getSelectionLabel, getAbbrevLabel } from "@/components/ui/BettingTooltip";
 import TicketOfTheDayCard from "@/components/tickets/TicketOfTheDayCard";
 import QualifiedPicksCard from "@/components/predictions/QualifiedPicksCard";
+import { calibrateProbability, installCalibrationMaps } from "@/lib/models/calibration";
 
 interface GoldenPick {
   fixture_id: string;
@@ -19,7 +20,10 @@ interface GoldenPick {
   kickoff: string;
   market: string;
   selection: string;
+  /** Raw (overconfident) model probability, 0..1 — kept for tooltips. */
   model_probability: number;
+  /** Calibrated (honest) probability, 0..1 — the primary display value. */
+  calibrated_probability: number;
   implied_probability: number | null;
   confidence_tier: string;
   odds_home: number | null;
@@ -36,6 +40,34 @@ function getTierStyle(tier: string) {
   }
 }
 
+/**
+ * Hydrate the calibration module with the server's active maps
+ * (built-in constants + DB champion overrides) exactly once per page
+ * load. On any failure calibrateProbability still works with the
+ * built-in constants — calibrated output, just not DB-refit.
+ */
+let calibrationMapsPromise: Promise<void> | null = null;
+function ensureCalibrationMaps(supabase: ReturnType<typeof createClient>) {
+  if (!calibrationMapsPromise) {
+    calibrationMapsPromise = (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        const res = await fetch("/api/v1/calibration-maps", {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const maps = json?.data?.maps;
+        if (maps && typeof maps === "object") installCalibrationMaps(maps);
+      } catch {
+        // Built-in calibration constants remain in effect.
+      }
+    })();
+  }
+  return calibrationMapsPromise;
+}
+
 export default function PredictionsPage() {
   const [picks, setPicks] = useState<GoldenPick[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +81,9 @@ export default function PredictionsPage() {
 
   const fetchPicks = useCallback(async () => {
     const supabase = createClient();
+    // Fetch the active calibration maps in parallel with the fixture
+    // query; picks are only computed after both resolve.
+    const mapsReady = ensureCalibrationMaps(supabase);
     const now = new Date();
     let startDate = now.toISOString();
     let endDate: string | null = null;
@@ -109,6 +144,10 @@ export default function PredictionsPage() {
       predictions: predsByFixture[f.id] || [],
     }));
 
+    // Ensure DB-fitted calibration overrides are installed before
+    // calibrating (falls back to built-in constants on failure).
+    await mapsReady;
+
     const allPicks: GoldenPick[] = [];
 
     for (const fixture of enrichedFixtures) {
@@ -120,7 +159,14 @@ export default function PredictionsPage() {
       const aOdds = avg(odds["Away"] || odds["away"] || []);
 
       for (const pred of fixture.predictions || []) {
-        const tier = pred.model_probability >= 0.70 ? "ELITE" : pred.model_probability >= 0.60 ? "HIGH" : "MEDIUM";
+        // Display the CALIBRATED probability — raw model_probability is
+        // systematically overconfident (esp. BTTS/O-U at the top end).
+        const calibrated = calibrateProbability(
+          pred.market,
+          pred.model_probability,
+          pred.selection
+        );
+        const tier = calibrated >= 0.70 ? "ELITE" : calibrated >= 0.60 ? "HIGH" : "MEDIUM";
 
         let impliedProb = null;
         const sel = (pred.selection || "").toLowerCase();
@@ -141,12 +187,13 @@ export default function PredictionsPage() {
           market: pred.market,
           selection: pred.selection,
           model_probability: pred.model_probability,
+          calibrated_probability: calibrated,
           implied_probability: impliedProb,
           confidence_tier: tier,
           odds_home: hOdds,
           odds_draw: dOdds,
           odds_away: aOdds,
-          edge: impliedProb ? pred.model_probability - impliedProb : 0,
+          edge: impliedProb ? calibrated - impliedProb : 0,
         });
       }
     }
@@ -156,11 +203,12 @@ export default function PredictionsPage() {
 
     // Stats count MATCHES, not prediction rows: each fixture contributes
     // ~10 market rows, so row counts massively overstated the numbers.
-    // A match is "elite" when its BEST pick across all markets ≥ 70%.
+    // A match is "elite" when its BEST pick across all markets reaches
+    // 70% on the CALIBRATED probability (the honest estimate).
     const bestByFixture = new Map<string, number>();
     for (const p of allPicks) {
       const cur = bestByFixture.get(p.fixture_id) ?? -1;
-      if (p.model_probability > cur) bestByFixture.set(p.fixture_id, p.model_probability);
+      if (p.calibrated_probability > cur) bestByFixture.set(p.fixture_id, p.calibrated_probability);
     }
     let eliteCount = 0, highCount = 0;
     for (const best of bestByFixture.values()) {
@@ -175,10 +223,10 @@ export default function PredictionsPage() {
   useEffect(() => { fetchPicks(); }, [fetchPicks]);
 
   const filtered = picks.filter((p) => {
-    if (p.model_probability < minProb / 100) return false;
+    if (p.calibrated_probability < minProb / 100) return false;
     if (leagueFilter !== "ALL" && p.league !== leagueFilter) return false;
     return true;
-  }).sort((a, b) => b.model_probability - a.model_probability);
+  }).sort((a, b) => b.calibrated_probability - a.calibrated_probability);
 
   const grouped: Record<string, GoldenPick[]> = {};
   for (const pick of filtered) {
@@ -214,8 +262,8 @@ export default function PredictionsPage() {
       {/* Stats */}
       <div className="grid grid-cols-3 gap-[10px] mb-[20px]">
         {[
-          { label: "70%+", value: stats.elite, color: "from-[#6366F1] to-[#4F46E5]", icon: "ri-arrow-up-circle-line", desc: "matches w/ 70%+ pick" },
-          { label: "60–69%", value: stats.high, color: "from-[#10B981] to-[#059669]", icon: "ri-check-double-line", desc: "matches w/ 60–69% pick" },
+          { label: "70%+", value: stats.elite, color: "from-[#6366F1] to-[#4F46E5]", icon: "ri-arrow-up-circle-line", desc: "matches w/ calibrated 70%+ pick" },
+          { label: "60–69%", value: stats.high, color: "from-[#10B981] to-[#059669]", icon: "ri-check-double-line", desc: "matches w/ calibrated 60–69% pick" },
           { label: "MATCHES", value: stats.total, color: "from-[#0EA5E9] to-[#0284C7]", icon: "ri-bar-chart-grouped-line", desc: "with predictions" },
         ].map((stat) => (
           <div key={stat.label} className="relative overflow-hidden rounded-[14px] bg-white border border-gray-100 p-[16px] group hover:border-gray-200 transition-[border-color,box-shadow] duration-200 ease-out">
@@ -249,7 +297,7 @@ export default function PredictionsPage() {
             step={5}
             value={minProb}
             onChange={(e) => setMinProb(Number(e.target.value))}
-            aria-label="Minimum model probability"
+            aria-label="Minimum calibrated probability"
             className="flex-1 h-[4px] accent-[#6366F1] cursor-pointer"
           />
           {minProb > 0 && (
@@ -310,7 +358,7 @@ export default function PredictionsPage() {
       ) : Object.keys(grouped).length === 0 ? (
         <EmptyState
           icon="ri-line-chart-line"
-          title={minProb > 0 ? `No picks at ${minProb}%+ confidence` : "No predictions in this period"}
+          title={minProb > 0 ? `No picks at ${minProb}%+ calibrated confidence` : "No predictions in this period"}
           description="Check back after the next data sync, or try a different filter."
         />
       ) : (
@@ -318,7 +366,7 @@ export default function PredictionsPage() {
           {Object.entries(grouped).map(([fixtureId, fixturePicks], idx) => {
             const pick = fixturePicks[0];
             const bestPick = fixturePicks.reduce((best, p) =>
-              p.model_probability > best.model_probability ? p : best
+              p.calibrated_probability > best.calibrated_probability ? p : best
             );
             const isExpanded = expandedMatch === fixtureId;
             const tierStyle = getTierStyle(bestPick.confidence_tier);
@@ -327,7 +375,7 @@ export default function PredictionsPage() {
               <div
                 key={fixtureId}
                 role="article"
-                aria-label={`${pick.home_team} vs ${pick.away_team} — ${getMarketLabel(bestPick.market)} ${getSelectionLabel(bestPick.selection)} ${Math.round(bestPick.model_probability * 100)}% confidence`}
+                aria-label={`${pick.home_team} vs ${pick.away_team} — ${getMarketLabel(bestPick.market)} ${getSelectionLabel(bestPick.selection)} ${Math.round(bestPick.calibrated_probability * 100)}% calibrated confidence`}
                 className={`rounded-[16px] bg-white border overflow-hidden transition-[border-color,box-shadow] duration-200 ease-out hover:shadow-[0_4px_20px_rgba(0,0,0,0.04)] ${
                   bestPick.confidence_tier === "ELITE" ? "border-[#6366F1]/20" : "border-gray-100 hover:border-gray-200"
                 }`}
@@ -379,8 +427,11 @@ export default function PredictionsPage() {
                       <span className={`text-[10px] font-bold px-[5px] py-[2px] rounded-[4px] ${tierStyle.bg} ${tierStyle.text}`}>
                         {bestPick.confidence_tier === "ELITE" ? "70%+" : bestPick.confidence_tier === "HIGH" ? "60%+" : "—"}
                       </span>
-                      <span className="text-[18px] font-bold text-[#0A0F1C] font-mono tabular-nums">
-                        {Math.round(bestPick.model_probability * 100)}%
+                      <span
+                        className="text-[18px] font-bold text-[#0A0F1C] font-mono tabular-nums"
+                        title={`Raw model: ${Math.round(bestPick.model_probability * 100)}% → calibrated: ${Math.round(bestPick.calibrated_probability * 100)}%`}
+                      >
+                        {Math.round(bestPick.calibrated_probability * 100)}%
                       </span>
                     </div>
                     <div className="text-[10px] text-gray-400 mt-[4px]">
@@ -404,7 +455,7 @@ export default function PredictionsPage() {
                   <div className="px-[16px] pb-[16px] border-t border-gray-50">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-[6px] pt-[12px]">
                       {fixturePicks
-                        .sort((a, b) => b.model_probability - a.model_probability)
+                        .sort((a, b) => b.calibrated_probability - a.calibrated_probability)
                         .slice(0, 12)
                         .map((fp, i) => {
                           const ts = getTierStyle(fp.confidence_tier);
@@ -431,14 +482,17 @@ export default function PredictionsPage() {
                                   <span
                                     className="text-[10px] font-semibold text-[#10B981]"
                                     title={fp.implied_probability != null
-                                      ? `Model: ${Math.round(fp.model_probability * 100)}% · Market-implied: ${Math.round(fp.implied_probability * 100)}%`
+                                      ? `Calibrated: ${Math.round(fp.calibrated_probability * 100)}% · Market-implied: ${Math.round(fp.implied_probability * 100)}%`
                                       : undefined}
                                   >
                                     +{(fp.edge * 100).toFixed(0)}%
                                   </span>
                                 )}
-                                <span className="text-[15px] font-bold text-[#0A0F1C] font-mono tabular-nums">
-                                  {Math.round(fp.model_probability * 100)}%
+                                <span
+                                  className="text-[15px] font-bold text-[#0A0F1C] font-mono tabular-nums"
+                                  title={`Raw model: ${Math.round(fp.model_probability * 100)}% → calibrated: ${Math.round(fp.calibrated_probability * 100)}%`}
+                                >
+                                  {Math.round(fp.calibrated_probability * 100)}%
                                 </span>
                               </div>
                             </div>

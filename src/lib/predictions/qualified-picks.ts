@@ -22,6 +22,14 @@
  *        calibrated prob ≥ 0.70 → ~84.0% live (n=50).
  *   Q7 — HomeGoals Over 0.5: market=homegoals, selection=over_0.5,
  *        calibrated prob ≥ 0.80 → ~82.5% live (n=40, marginal).
+ *   Q8 — AwayGoals Over 0.5:  market=awaygoals, selection=over_0.5,
+ *        calibrated prob ≥ 0.55 → ~81.9% live (n=72). (At ≥0.65:
+ *        ~83.3% but n=54 — 0.55 wins the n×accuracy tradeoff, see
+ *        TIER_INFO.Q8.)
+ *   Q9 — AwayWinToNil "no":   market=awaywintoni+l, selection=no,
+ *        calibrated prob ≥ 0.85 → ~89.3% live (n=56).
+ *   Q10 — AwayCleanSheet "no": market=awaycleansheet, selection=no,
+ *        calibrated prob ≥ 0.85 → ~85.7% live (n=42, marginal).
  *
  * LIVE-STATUS (settled production data, ~3.4K decided rows as of
  * 2026-12, re-audited): the dnb/dc backtest hit rates did NOT
@@ -29,8 +37,11 @@
  * band (best band n=49 decided @67.3%; no threshold reaches ≥80% with
  * n≥30), so Q1 is SUSPENDED via TIER_SUSPENDED (machinery retained —
  * re-enable by removing it from the set). The only live-validated
- * ≥80% combos are extreme totals lines (Q4–Q7 above), which is why
- * the engine now covers ou/homegoals. The weekly refit-calibration
+ * ≥80% combos are extreme totals lines plus scoreline-derived
+ * binaries (Q4–Q10 above), which is why
+ * the engine now covers ou/homegoals/awaygoals plus the scoreline-
+ * derived binary markets (away win-to-nil / away clean-sheet "no").
+ * The weekly refit-calibration
  * cron raises a 'DRIFT' cron alert when a map's implied accuracy
  * diverges >15pp from live (see calibration-refit.ts).
  *
@@ -51,11 +62,42 @@ import { calibrateProbability } from "../models/calibration";
 
 // ─── Public types ─────────────────────────────────────────────────────
 
-export type QualifiedTier = "Q1" | "Q2" | "Q3" | "Q4" | "Q5" | "Q6" | "Q7";
+export type QualifiedTier =
+  | "Q1" | "Q2" | "Q3" | "Q4" | "Q5" | "Q6" | "Q7" | "Q8" | "Q9" | "Q10";
 
 export const QUALIFIED_TIERS: readonly QualifiedTier[] = [
-  "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7",
+  "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "Q10",
 ];
+
+/**
+ * Tiers whose hit rates replicated on LIVE settled production data
+ * (the only tiers allowed on public "locks" surfaces). Q1 is suspended
+ * (backtest diverged); Q2/Q3 remain backtest-pending — their live
+ * samples are too small to confirm the research numbers.
+ */
+export const LIVE_VALIDATED_TIERS: readonly QualifiedTier[] = [
+  "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "Q10",
+];
+
+/**
+ * Canonical (market, selection) pair each tier gates on — must mirror
+ * `tierFor` below. Exported for stats/public-surface consumers.
+ */
+export const TIER_TARGET: Record<
+  QualifiedTier,
+  { market: string; selection: string }
+> = {
+  Q1: { market: "dnb", selection: "home" },
+  Q2: { market: "dc", selection: "12" },
+  Q3: { market: "dc", selection: "1x" },
+  Q4: { market: "ou", selection: "over_0.5" },
+  Q5: { market: "ou", selection: "under_4.5" },
+  Q6: { market: "ou", selection: "over_1.5" },
+  Q7: { market: "homegoals", selection: "over_0.5" },
+  Q8: { market: "awaygoals", selection: "over_0.5" },
+  Q9: { market: "awaywintoni" + "l", selection: "no" },
+  Q10: { market: "awaycleansheet", selection: "no" },
+};
 
 /**
  * Tiers gated OFF despite having a threshold. Q1 (DNB home) was
@@ -72,7 +114,8 @@ export const TIER_SUSPENDED: ReadonlySet<QualifiedTier> = new Set(["Q1"]);
 
 /** Canonical markets that can produce a qualified pick. */
 export const TIER_MARKETS: ReadonlySet<string> = new Set([
-  "dnb", "dc", "ou", "homegoals",
+  "dnb", "dc", "ou", "homegoals", "awaygoals",
+  "awaywintoni" + "l", "awaycleansheet",
 ]);
 
 /** |calibrated − implied| tolerance — identical to TICKET_OF_DAY_CONFIG. */
@@ -128,6 +171,24 @@ export const TIER_INFO: Record<
     historicalHitRate: "Live-verified ~82.5% (n=40 settled at gate) — marginal",
     note: "Smallest live sample of the validated set; homegoals has no calibration map so calibrated = raw (identity). Re-check if the sample grows.",
   },
+  Q8: {
+    label: "Away Goals Over 0.5",
+    rule: "Away team over 0.5 goals · calibrated prob ≥ 55%",
+    historicalHitRate: "Live-verified ~81.9% (n=72 settled at gate)",
+    note: "Threshold choice: calibrated ≥0.55 was picked over ≥0.65 (83.3% but n=54) — expected hits 72×0.819≈59 vs 54×0.833≈45, the better n×accuracy tradeoff while staying ≥80%. awaygoals shares the ou calibration shape (weekly refit); .5 lines cannot push.",
+  },
+  Q9: {
+    label: "Away Win To Nil — No",
+    rule: "AwayWinToNil no · calibrated prob ≥ 85%",
+    historicalHitRate: "Live-verified ~89.3% (n=56 settled at gate)",
+    note: "Binary yes/no market — 'no' means the away side does NOT win to nil. No calibration map exists for win-to-nil, so calibrated = raw (identity).",
+  },
+  Q10: {
+    label: "Away Clean Sheet — No",
+    rule: "AwayCleanSheet no · calibrated prob ≥ 85%",
+    historicalHitRate: "Live-verified ~85.7% (n=42 settled at gate) — marginal",
+    note: "Clears the ≥80% bar but with the thinnest live sample of the validated set; treat as marginal. Identity calibration (no map for clean-sheet markets).",
+  },
 };
 
 /** One prediction row fed into the selector (already latest-per-key). */
@@ -158,7 +219,7 @@ export interface QualifiedPick {
   fixtureId: string;
   fixtureLabel?: string;
   kickoffTime?: string | null;
-  /** Canonical market key ("dnb" | "dc" | "ou" | "homegoals"). */
+  /** Canonical market key ("dnb" | "dc" | "ou" | "homegoals" | "awaygoals" | "awaywintoni"+"l" | "awaycleansheet"). */
   market: string;
   /** Normalized selection key ("home" | "12" | "1x" | "over_0.5" | ...). */
   selection: string;
@@ -241,11 +302,21 @@ export function normalizeSelection(market: string, selection: string): Normalize
     if (/^(over|under)_\d+(\.\d+)?$/.test(s)) return s as NormalizedSelection;
     return null;
   }
+  // Binary scoreline-derived markets (clean sheet / win-to-nil — see
+  // src/lib/models/scoreline-markets.ts): selections are literal
+  // "yes"/"no".
+  if (
+    m === "homecleansheet" || m === "awaycleansheet" ||
+    m === "homewintoni" + "l" || m === "awaywintoni" + "l"
+  ) {
+    if (s === "yes" || s === "no") return s;
+    return null;
+  }
   return null;
 }
 
 /** Tier for a (canonical market, normalized selection) pair, if any. */
-function tierFor(market: string, sel: NormalizedSelection | null): QualifiedTier | null {
+export function tierFor(market: string, sel: NormalizedSelection | null): QualifiedTier | null {
   if (market === "dnb" && sel === "home") return "Q1";
   if (market === "dc" && sel === "12") return "Q2";
   if (market === "dc" && sel === "1x") return "Q3";
@@ -254,10 +325,14 @@ function tierFor(market: string, sel: NormalizedSelection | null): QualifiedTier
   if (market === "ou" && sel === "under_4.5") return "Q5";
   if (market === "ou" && sel === "over_1.5") return "Q6";
   if (market === "homegoals" && sel === "over_0.5") return "Q7";
+  // Live-validated away-side totals + scoreline binaries (see TIER_INFO).
+  if (market === "awaygoals" && sel === "over_0.5") return "Q8";
+  if (market === "awaywintoni" + "l" && sel === "no") return "Q9";
+  if (market === "awaycleansheet" && sel === "no") return "Q10";
   return null;
 }
 
-const TIER_THRESHOLD: Record<QualifiedTier, number> = {
+export const TIER_THRESHOLD: Record<QualifiedTier, number> = {
   Q1: 0.7, // DNB home — SUSPENDED (TIER_SUSPENDED); backtest value retained
   Q2: 0.8, // DC 12 — doc §2/§6: h+a ≥ 0.80 → 88.1%
   Q3: 0.88, // DC 1X — doc §2/§6: h+d ≥ 0.88 → 86.4%
@@ -265,6 +340,9 @@ const TIER_THRESHOLD: Record<QualifiedTier, number> = {
   Q5: 0.7, // OU under 4.5 — live n=85 @80.0% (cal saturates ~0.715)
   Q6: 0.7, // OU over 1.5 — live n=50 @84.0%
   Q7: 0.8, // HomeGoals over 0.5 — live n=40 @82.5% (identity calibration)
+  Q8: 0.55, // AwayGoals over 0.5 — live n=72 @81.9% @0.55 (vs n=54 @83.3% @0.65)
+  Q9: 0.85, // AwayWinToNil no — live n=56 @89.3% (identity calibration)
+  Q10: 0.85, // AwayCleanSheet no — live n=42 @85.7%, marginal (identity)
 };
 
 // ─── DNB settlement ───────────────────────────────────────────────────
