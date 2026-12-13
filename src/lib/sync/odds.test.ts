@@ -19,12 +19,14 @@ const mockState: {
   matchFixtures: any[];
   teamInsertCount: number;
   oddsInserts: any[][];
+  predictionRows: any[];
 } = {
   client: null,
   recentSnapshots: [],
   matchFixtures: [],
   teamInsertCount: 0,
   oddsInserts: [],
+  predictionRows: [],
 };
 
 jest.mock("@supabase/supabase-js", () => ({
@@ -68,6 +70,11 @@ const handlers: Record<string, Handler> = {
     // matchFixture's .select(...).eq().gte().limit(100) list query
     return { data: mockState.matchFixtures, error: null };
   },
+
+  predictions: (_ops, kind) =>
+    kind === "one"
+      ? { data: null, error: null }
+      : { data: mockState.predictionRows, error: null },
 
   odds_snapshots: (ops, kind, args) => {
     if (ops.includes("insert")) {
@@ -186,9 +193,11 @@ beforeEach(() => {
   mockState.matchFixtures = [];
   mockState.teamInsertCount = 0;
   mockState.oddsInserts = [];
+  mockState.predictionRows = [];
   jest.restoreAllMocks();
   delete process.env.ODDS_MARKETS;
   delete process.env.ODDS_EXTRA_MARKETS;
+  delete process.env.ODDS_ALT_MARKETS;
   delete process.env.ODDS_EXTRA_CREDIT_BUDGET;
   delete process.env.ODDS_EXTRA_MAX_EVENTS;
   delete process.env.ODDS_QUOTA_RESERVE;
@@ -458,5 +467,135 @@ describe("mapOutcomeToSnapshot — unit mapping", () => {
       .toEqual({ market: "over_under_2.75", selection: "over" });
     expect(mapOutcomeToSnapshot("totals", { name: "Under", price: 1.9, point: 3.5 }, fixture))
       .toEqual({ market: "over_under_3.5", selection: "under" });
+  });
+
+  test("alternate_totals maps like totals → over_under_<point>", () => {
+    expect(mapOutcomeToSnapshot("alternate_totals", { name: "Over", price: 1.4, point: 0.5 }, fixture))
+      .toEqual({ market: "over_under_0.5", selection: "over" });
+    expect(mapOutcomeToSnapshot("alternate_totals", { name: "Under", price: 2.9, point: 4.5 }, fixture))
+      .toEqual({ market: "over_under_4.5", selection: "under" });
+  });
+
+  test("team_totals description → homegoals/awaygoals over_<point>", () => {
+    expect(mapOutcomeToSnapshot("team_totals",
+      { name: "Over", price: 1.3, point: 0.5, description: "Home FC" }, fixture))
+      .toEqual({ market: "homegoals", selection: "over_0.5" });
+    expect(mapOutcomeToSnapshot("alternate_team_totals",
+      { name: "Under", price: 1.7, point: 1.5, description: "Away United" }, fixture))
+      .toEqual({ market: "awaygoals", selection: "under_1.5" });
+    // unknown team / missing point → skipped, not misattributed
+    expect(mapOutcomeToSnapshot("team_totals",
+      { name: "Over", price: 1.3, point: 0.5, description: "Someone Else" }, fixture))
+      .toBeNull();
+    expect(mapOutcomeToSnapshot("team_totals",
+      { name: "Over", price: 1.3, description: "Home FC" }, fixture))
+      .toBeNull();
+  });
+});
+
+// ─── Alternate-line markets (scoped per-event pass) ────────────────────
+// alternate_totals / team_totals / alternate_team_totals are additional
+// markets — only via /events/{id}/odds — and only requested for fixtures
+// that have OU / team-total predictions (see fetchFixturesNeedingAltOdds).
+
+const ALT_EVENT = {
+  id: "odds-fixture-1",
+  sport_key: "soccer_epl",
+  sport_title: "EPL",
+  commence_time: "2025-06-01T15:00:00Z",
+  home_team: "Home FC",
+  away_team: "Away United",
+  bookmakers: [
+    {
+      key: "bet365",
+      title: "Bet365",
+      markets: [
+        {
+          key: "alternate_totals",
+          outcomes: [
+            { name: "Over", price: 1.25, point: 0.5 },
+            { name: "Under", price: 3.4, point: 0.5 },
+            { name: "Over", price: 1.9, point: 1.5 },
+            { name: "Under", price: 1.9, point: 1.5 },
+            { name: "Over", price: 2.7, point: 4.5 },
+            { name: "Under", price: 1.45, point: 4.5 },
+          ],
+        },
+        {
+          key: "team_totals",
+          outcomes: [
+            { name: "Over", price: 1.3, point: 0.5, description: "Home FC" },
+            { name: "Under", price: 3.2, point: 0.5, description: "Home FC" },
+            { name: "Over", price: 2.1, point: 0.5, description: "Away United" },
+            { name: "Under", price: 1.7, point: 0.5, description: "Away United" },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+describe("syncAllOdds — alternate-line markets (scoped)", () => {
+  test("fixtures with OU predictions get alternate_totals/team_totals", async () => {
+    mockState.predictionRows = [{ fixture_id: "fixture-1" }];
+    const fetchMock = mockFetchOnce(ALT_EVENT);
+    const res = await syncAllOdds();
+
+    expect(res.altMarkets).toEqual([
+      "alternate_totals",
+      "team_totals",
+      "alternate_team_totals",
+    ]);
+    expect(res.extraAltEventsEnriched).toBe(1);
+
+    // The per-event call must have requested the alt markets.
+    const eventUrl = (fetchMock.mock.calls as any[][])
+      .map((c) => String(c[0]))
+      .find((u) => u.includes("/events/"));
+    expect(eventUrl).toContain("alternate_totals");
+    expect(eventUrl).toContain("team_totals");
+    expect(eventUrl).toContain("btts"); // base markets still included
+
+    const rows = mockState.oddsInserts.flat();
+    const byKey = (market: string, selection: string) =>
+      rows.find((r) => r.market === market && r.selection === selection);
+
+    // Qualified-tier lines land in the canonical stored format
+    expect(byKey("over_under_0.5", "over")!.odds).toBe(1.25);
+    expect(byKey("over_under_4.5", "under")!.odds).toBe(1.45);
+    expect(byKey("over_under_1.5", "over")!.odds).toBe(1.9);
+    // Team totals → homegoals/awaygoals with line in the selection
+    expect(byKey("homegoals", "over_0.5")!.odds).toBe(1.3);
+    expect(byKey("awaygoals", "under_0.5")!.odds).toBe(1.7);
+  });
+
+  test("fixtures WITHOUT totals predictions skip the alt markets", async () => {
+    mockState.predictionRows = []; // no OU/team-total predictions
+    const fetchMock = mockFetchOnce(ALT_EVENT);
+    const res = await syncAllOdds();
+
+    expect(res.extraAltEventsEnriched).toBe(0);
+
+    const eventUrl = (fetchMock.mock.calls as any[][])
+      .map((c) => String(c[0]))
+      .find((u) => u.includes("/events/"));
+    expect(eventUrl).toBeTruthy();
+    expect(eventUrl).not.toContain("alternate_totals");
+    expect(eventUrl).not.toContain("team_totals");
+    expect(eventUrl).toContain("btts"); // base extra markets still fetched
+  });
+
+  test("ODDS_ALT_MARKETS='' disables alternate-line fetching", async () => {
+    process.env.ODDS_ALT_MARKETS = "";
+    mockState.predictionRows = [{ fixture_id: "fixture-1" }];
+    const fetchMock = mockFetchOnce(ALT_EVENT);
+    const res = await syncAllOdds();
+
+    expect(res.altMarkets).toEqual([]);
+    expect(res.extraAltEventsEnriched).toBe(0);
+    const eventUrl = (fetchMock.mock.calls as any[][])
+      .map((c) => String(c[0]))
+      .find((u) => u.includes("/events/"));
+    expect(eventUrl).not.toContain("alternate_totals");
   });
 });

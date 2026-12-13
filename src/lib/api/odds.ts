@@ -50,6 +50,9 @@ export interface OutcomeOdds {
   name: string;
   price: number;
   point?: number;
+  /** Team/player this outcome belongs to — set on team_totals /
+   *  alternate_team_totals outcomes (name stays "Over"/"Under"). */
+  description?: string;
 }
 
 export interface ValueBet {

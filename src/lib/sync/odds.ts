@@ -52,8 +52,20 @@ const ODDS_SPORTS = [
 //   ODDS_EXTRA_MARKETS      comma list, additional markets fetched per event.
 //                           Default "btts,double_chance,draw_no_bet".
 //                           Set to "" to disable the per-event pass entirely.
+//   ODDS_ALT_MARKETS        comma list, ALTERNATE-LINE markets fetched per
+//                           event ONLY for fixtures that have OU /
+//                           homegoals / awaygoals predictions (the markets
+//                           qualified tiers Q4–Q7 price against).
+//                           Default "alternate_totals,team_totals,
+//                           alternate_team_totals". Set to "" to disable.
+//                           Verified live for soccer (repo probe
+//                           docs/ODDLY-MARKET-INVENTORY.md):
+//                           alternate_totals ~13 books (full O/U line
+//                           ladder incl. 0.5/1.5/4.5), team_totals /
+//                           alternate_team_totals ~1 book (sparse).
 //   ODDS_EXTRA_CREDIT_BUDGET  max *estimated* credits the extra-market pass
-//                           may spend per run. Default 60 (~10-20 events).
+//                           may spend per run (base + alt markets share it).
+//                           Default 60 (~10-20 events).
 //   ODDS_EXTRA_MAX_EVENTS   hard cap on per-event calls per run. Default 50.
 //   ODDS_QUOTA_RESERVE      stop extra-market calls once the API reports
 //                           x-requests-remaining <= this. Default 50 — keeps
@@ -67,6 +79,13 @@ const BOOKMAKERS_PARAM = "bet365,pinnacle,betway,1xbet";
 const FEATURED_MARKETS = ["h2h", "totals"] as const;
 /** "Additional markets" — only via the per-event odds endpoint. */
 const EXTRA_MARKETS = ["btts", "double_chance", "draw_no_bet"] as const;
+/** Alternate-line markets — per-event endpoint, fetched only for fixtures
+ *  with totals/team-total predictions (see getAltMarkets). */
+const ALT_MARKETS = [
+  "alternate_totals",
+  "team_totals",
+  "alternate_team_totals",
+] as const;
 
 function parseMarketList(
   envValue: string | undefined,
@@ -112,6 +131,16 @@ export function getExtraMarkets(): string[] {
     process.env.ODDS_EXTRA_MARKETS,
     EXTRA_MARKETS,
     EXTRA_MARKETS
+  );
+}
+
+/** Alternate-line (per-event endpoint) markets for this run — only
+ *  requested for fixtures that have OU/team-total predictions. */
+export function getAltMarkets(): string[] {
+  return parseMarketList(
+    process.env.ODDS_ALT_MARKETS,
+    ALT_MARKETS,
+    ALT_MARKETS
   );
 }
 
@@ -450,11 +479,18 @@ async function createFixtureFromOdds(
  */
 export function mapOutcomeToSnapshot(
   marketKey: string,
-  outcome: { name: string; price: number; point?: number },
+  outcome: { name: string; price: number; point?: number; description?: string },
   fixture: Pick<OddsFixture, "home_team" | "away_team">
 ): { market: string; selection: string } | null {
   const home = fixture.home_team;
   const away = fixture.away_team;
+
+  // Team totals carry the team in `description` (name stays Over/Under)
+  // and need the line folded into the selection: homegoals|over_0.5 —
+  // the exact key predictions (HomeGoals → canonical homegoals) join on.
+  if (marketKey === "team_totals" || marketKey === "alternate_team_totals") {
+    return mapTeamTotalOutcome(outcome, fixture);
+  }
 
   // ── Market name ──
   let marketName: string;
@@ -462,9 +498,13 @@ export function mapOutcomeToSnapshot(
     case "h2h":
       marketName = "match_result";
       break;
-    case "totals": {
-      // over_under_<line> for any half-goal line the API returns
-      // (observed: 1.5 / 2.5 / 3.5; toOddsKey accepts 0.5–4.5).
+    case "totals":
+    case "alternate_totals": {
+      // over_under_<line> for any line the API returns — the featured
+      // totals market already emits multiple points per bookmaker
+      // (observed: 1.5 / 2.5 / 3.5 + quarter lines; alternate_totals
+      // adds the full ladder incl. 0.5 / 4.5). toOddsKey accepts
+      // 0.5–4.5 and candidates.ts resolves the rest.
       const point = typeof outcome.point === "number" ? outcome.point : 2.5;
       marketName = `over_under_${point}`;
       break;
@@ -506,6 +546,40 @@ export function mapOutcomeToSnapshot(
 
   if (!selection) return null;
   return { market: marketName, selection };
+}
+
+/**
+ * Team-totals outcome → (market, selection). The Odds API returns
+ * name="Over"/"Under", point=<line>, description=<team name> (verified
+ * shape for US sports; soccer coverage is sparse — ~1 book per repo
+ * probe — but the format is the same). Stored as the canonical
+ * homegoals/awaygoals market with selection over_<line>/under_<line>,
+ * matching predictions.market "HomeGoals"/"AwayGoals" after
+ * canonicalMarket() and candidates.ts oddsKeyVariants.
+ */
+function mapTeamTotalOutcome(
+  outcome: { name: string; price: number; point?: number; description?: string },
+  fixture: Pick<OddsFixture, "home_team" | "away_team">
+): { market: string; selection: string } | null {
+  if (typeof outcome.point !== "number") return null;
+  const side =
+    outcome.name === "Over" ? "over" : outcome.name === "Under" ? "under" : null;
+  if (!side) return null;
+
+  const desc = (outcome.description || "").toLowerCase().trim();
+  if (!desc) return null;
+  const home = fixture.home_team.toLowerCase();
+  const away = fixture.away_team.toLowerCase();
+
+  // Exact match first; tolerate the API's team spelling differing only
+  // by case/whitespace. Anything else → skip rather than misattribute
+  // a team total to the wrong side.
+  let marketName: string | null = null;
+  if (desc === home) marketName = "homegoals";
+  else if (desc === away) marketName = "awaygoals";
+  else return null;
+
+  return { market: marketName, selection: `${side}_${outcome.point}` };
 }
 
 /**
@@ -696,6 +770,46 @@ async function fetchEventOdds(
 }
 
 /**
+ * prediction.market values (any casing writers have used) that imply the
+ * fixture has OU / team-total predictions — i.e. markets the qualified
+ * tiers (Q4–Q7) and rollover OU candidates can price. Used to scope the
+ * expensive alternate-line per-event fetches.
+ */
+const TOTALS_PREDICTION_MARKETS = [
+  "OU", "ou", "over_under", "Over_Under", "totals", "Totals",
+  "HomeGoals", "homegoals", "home_goals", "Home_Goals",
+  "AwayGoals", "awaygoals", "away_goals", "Away_Goals",
+];
+
+/**
+ * Return the subset of `fixtureIds` that have at least one OU /
+ * homegoals / awaygoals prediction row. Chunked to stay under the
+ * PostgREST row cap; deduped via Set.
+ */
+async function fetchFixturesNeedingAltOdds(
+  fixtureIds: string[]
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  const CHUNK = 25;
+  for (let i = 0; i < fixtureIds.length; i += CHUNK) {
+    const { data, error } = await supabaseAdmin
+      .from("predictions")
+      .select("fixture_id")
+      .in("fixture_id", fixtureIds.slice(i, i + CHUNK))
+      .in("market", TOTALS_PREDICTION_MARKETS)
+      .limit(1000);
+    if (error) {
+      console.warn("[ODDS] prediction scan for alt markets failed:", error.message);
+      continue;
+    }
+    for (const row of data ?? []) {
+      if (row.fixture_id) out.add(row.fixture_id);
+    }
+  }
+  return out;
+}
+
+/**
  * Sync odds for all tracked sports.
  * Creates fixtures from Odds API data if they don't exist,
  * then saves odds snapshots.
@@ -709,10 +823,13 @@ export async function syncAllOdds(): Promise<{
   /** Quota/market metadata for this run (see quota math comment above). */
   markets: string[];
   extraMarkets: string[];
+  altMarkets: string[];
   estimatedCreditsUsed: number;
   extraCreditsUsed: number;
   creditsRemaining: number | null;
   extraEventsEnriched: number;
+  /** Events whose per-event call included the alternate-line markets. */
+  extraAltEventsEnriched: number;
   extraEventsSkipped: number;
   errors: string[];
 }> {
@@ -725,6 +842,7 @@ export async function syncAllOdds(): Promise<{
 
   const featuredMarkets = getFeaturedMarkets();
   const extraMarkets = getExtraMarkets();
+  const altMarkets = getAltMarkets();
 
   // Estimated bulk cost: featured markets × regions, per sport request.
   // (API bills per unique market returned × regions; we budget on the
@@ -820,37 +938,77 @@ export async function syncAllOdds(): Promise<{
     }
   }
 
-  // ── Phase 2: additional markets (btts / double_chance / draw_no_bet) ──
-  // These are only available per event. Quota-aware:
+  // ── Phase 2: additional markets (per-event endpoint) ──
+  // Base markets (btts / double_chance / draw_no_bet) are requested for
+  // every synced fixture. Alternate-line markets (alternate_totals,
+  // team_totals, alternate_team_totals — the lines qualified tiers
+  // Q4–Q7 price against: OU 0.5/1.5/4.5, team totals) are ONLY requested
+  // for fixtures that already have OU/homegoals/awaygoals predictions —
+  // each extra market costs regions credits per event when returned, so
+  // scoping them keeps the monthly quota spend proportional to demand.
+  //
+  // Quota-aware (shared across base + alt markets):
   //   - per-run credit budget (ODDS_EXTRA_CREDIT_BUDGET, default 60)
   //   - hard stop when the API reports remaining <= ODDS_QUOTA_RESERVE (50)
   //   - hard cap on event calls (ODDS_EXTRA_MAX_EVENTS, default 50)
-  //   - soonest kickoffs first — nearest fixtures matter most for
-  //     upcoming predictions/recommendations.
+  //   - fixtures needing alt markets go FIRST (then soonest kickoffs) —
+  //     scarce credits are spent where qualified picks can use them.
   let extraCreditsUsed = 0;
   let extraEventsEnriched = 0;
+  let extraAltEventsEnriched = 0;
   let extraEventsSkipped = 0;
 
-  if (extraMarkets.length > 0 && pendingEvents.length > 0) {
+  const hasAnyExtraWork =
+    pendingEvents.length > 0 && (extraMarkets.length > 0 || altMarkets.length > 0);
+
+  if (hasAnyExtraWork) {
     const creditBudget = getExtraCreditBudget();
     const maxEvents = getExtraMaxEvents();
     const quotaReserve = getQuotaReserve();
-    // Worst-case estimate per event: markets × regions. The API only bills
-    // markets actually returned (observed ~3 credits/event for all three),
-    // so this is conservative.
-    const estCreditsPerEvent = extraMarkets.length * ODDS_REGIONS.length;
 
-    const ordered = [...pendingEvents].sort(
-      (a, b) =>
+    // Fixtures with totals/team-total predictions get the alt markets.
+    // Non-fatal on failure — worst case we just don't spend alt credits.
+    let altFixtureIds = new Set<string>();
+    if (altMarkets.length > 0) {
+      try {
+        altFixtureIds = await fetchFixturesNeedingAltOdds(
+          pendingEvents.map((p) => p.supabaseFixtureId)
+        );
+      } catch (err) {
+        console.warn("[ODDS] alt-market fixture scan failed:", err);
+      }
+    }
+
+    // needsAlt first (qualified-tier relevance), then soonest kickoff.
+    const ordered = [...pendingEvents].sort((a, b) => {
+      const aAlt = altFixtureIds.has(a.supabaseFixtureId) ? 0 : 1;
+      const bAlt = altFixtureIds.has(b.supabaseFixtureId) ? 0 : 1;
+      if (aAlt !== bAlt) return aAlt - bAlt;
+      return (
         new Date(a.fixture.commence_time).getTime() -
         new Date(b.fixture.commence_time).getTime()
-    );
+      );
+    });
 
     for (const pending of ordered) {
       if (extraEventsEnriched >= maxEvents) {
         extraEventsSkipped += ordered.length - extraEventsEnriched;
         break;
       }
+
+      const needsAlt = altFixtureIds.has(pending.supabaseFixtureId);
+      const marketsForEvent = needsAlt
+        ? [...extraMarkets, ...altMarkets]
+        : [...extraMarkets];
+      if (marketsForEvent.length === 0) {
+        extraEventsSkipped++;
+        continue;
+      }
+
+      // Worst-case estimate: markets × regions. The API only bills
+      // markets actually returned, so this is conservative.
+      const estCreditsPerEvent = marketsForEvent.length * ODDS_REGIONS.length;
+
       if (extraCreditsUsed + estCreditsPerEvent > creditBudget) {
         extraEventsSkipped += ordered.length - extraEventsEnriched;
         break;
@@ -865,7 +1023,7 @@ export async function syncAllOdds(): Promise<{
 
       try {
         const { fixtures, creditsUsed, creditsRemaining: rem } =
-          await fetchEventOdds(pending.sportKey, pending.fixture.id, extraMarkets);
+          await fetchEventOdds(pending.sportKey, pending.fixture.id, marketsForEvent);
         if (rem !== null) creditsRemaining = rem;
         extraCreditsUsed += creditsUsed ?? estCreditsPerEvent;
 
@@ -877,6 +1035,7 @@ export async function syncAllOdds(): Promise<{
           totalSnapshots += count;
         }
         extraEventsEnriched++;
+        if (needsAlt) extraAltEventsEnriched++;
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         // A failed event call bills nothing; keep going but don't spam errors.
@@ -885,7 +1044,7 @@ export async function syncAllOdds(): Promise<{
         );
       }
     }
-  } else if (extraMarkets.length > 0) {
+  } else if (extraMarkets.length > 0 || altMarkets.length > 0) {
     extraEventsSkipped = pendingEvents.length;
   }
 
@@ -897,10 +1056,12 @@ export async function syncAllOdds(): Promise<{
     sportsProcessed,
     markets: featuredMarkets,
     extraMarkets,
+    altMarkets,
     estimatedCreditsUsed,
     extraCreditsUsed,
     creditsRemaining,
     extraEventsEnriched,
+    extraAltEventsEnriched,
     extraEventsSkipped,
     errors,
   };

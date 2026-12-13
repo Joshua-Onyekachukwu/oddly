@@ -47,7 +47,7 @@ function normKey(s: string): string {
  * (market, selection) pair from `predictions`. Covers naming drift
  * between The Odds API snapshots and ensemble market keys.
  */
-function oddsKeyVariants(market: string, selection: string): string[] {
+export function oddsKeyVariants(market: string, selection: string): string[] {
   const m = canonicalMarket(market);
   const s = normKey(selection);
   const keys = new Set<string>();
@@ -90,6 +90,19 @@ function oddsKeyVariants(market: string, selection: string): string[] {
       keys.add(`${mk}|${s}`);
     }
     keys.add(`${m}|${s}`);
+  }
+
+  // Stored totals odds embed the LINE in the market key
+  // ("over_under_0.5" | "over" — written by src/lib/sync/odds.ts) while
+  // predictions carry it in the selection ("ou" | "over_0.5"). Without
+  // these variants the join never resolves and every OU pick reports
+  // no_market_price even when bookmaker odds exist.
+  const ouLine = s.match(/^(over|under)_(\d+(?:\.\d+)?)$/);
+  if (ouLine && m === "ou") {
+    for (const mk of markets) {
+      keys.add(`${mk}_${ouLine[2]}|${ouLine[1]}`);
+      keys.add(`${mk}_${ouLine[2]}|${s}`);
+    }
   }
   return [...keys];
 }
