@@ -268,12 +268,19 @@ const DEFAULT_MARKET_ODDS_WEIGHT = 0.15;
  * Per-market blend-weight defaults. Only markets listed here are eligible
  * for an opening-odds blend; unlisted markets resolve to 0 (no blend),
  * matching pre-per-market-config behavior.
- *   "1x2" — convex blend of the 1X2 output (historical default 0.15)
- *   "ou"  — convex blend of goals-model O/U line probabilities (off by
- *           default: live settled data (scripts/analyze-market-blend-live.js,
- *           n≈64 usable fixtures) was below the 150-sample threshold)
+ *   "1x2" — convex blend of the 1X2 output. Validated 2026-12 on 19,094
+ *           walk-forward replay fixtures joined to football-data.co.uk
+ *           CLOSING 1X2 odds (scripts/analyze-market-blend-closing.js):
+ *           optimum ≈0.15–0.20, tail log-loss flat between them → keep 0.15.
+ *   "ou"  — convex blend of goals-model O/U line probabilities. Same eval
+ *           (n=8,500 fixtures with closing O/U 2.5 lines): market-implied
+ *           alone (LL≈0.676) beat the model (LL≈0.744) and the loss curve
+ *           decreased monotonically to w=1.0 → default 1.0 (pure market
+ *           implied whenever opening totals odds exist). NOTE: eval covered
+ *           the 2.5 line only; the weight applies to all OU lines the goals
+ *           model emits (0.5–4.5).
  */
-const MARKET_ODDS_WEIGHT_DEFAULTS = { "1x2": DEFAULT_MARKET_ODDS_WEIGHT, ou: 0 };
+const MARKET_ODDS_WEIGHT_DEFAULTS = { "1x2": DEFAULT_MARKET_ODDS_WEIGHT, ou: 1.0 };
 
 /**
  * Resolve the blend weight for a market.
