@@ -1963,6 +1963,7 @@ export interface Database {
           selection: string;
           odds: number;
           snapshot_time: string;
+          source: string | null;
         };
         Insert: {
           id?: string;
@@ -1972,6 +1973,7 @@ export interface Database {
           selection: string;
           odds: number;
           snapshot_time?: string | null;
+          source?: string | null;
         };
         Update: {
           id?: string;
@@ -1981,6 +1983,7 @@ export interface Database {
           selection?: string;
           odds?: number;
           snapshot_time?: string | null;
+          source?: string | null;
         };
         Relationships: [{foreignKeyName:"odds_snapshots_fixture_id_fkey",columns:["fixture_id"],isOneToOne:false,referencedRelation:"fixtures",referencedColumns:["id"]}];
       };
