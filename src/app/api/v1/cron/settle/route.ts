@@ -228,10 +228,22 @@ async function runSettlement(): Promise<SettleResult> {
   );
 
   const fixtureIds = allFixtures.map((f) => f.id);
-  const { data: existingPreds } = await supabaseAdmin
-    .from("predictions")
-    .select("id, fixture_id, market, selection, model_probability, model_version, confidence_tier, result")
-    .in("fixture_id", fixtureIds);
+  // PostgREST caps responses at 1000 rows — with ~34 predictions per fixture
+  // and 50+ fixtures this silently drops whole fixtures' predictions,
+  // leaving their rows pending forever. Paginate until exhausted.
+  const existingPreds: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data: page, error: predErr } = await supabaseAdmin
+      .from("predictions")
+      .select("id, fixture_id, market, selection, model_probability, model_version, confidence_tier, result")
+      .in("fixture_id", fixtureIds)
+      .order("id")
+      .range(from, from + 999);
+    if (predErr) throw new Error(`Failed to load predictions: ${predErr.message}`);
+    if (!page || page.length === 0) break;
+    existingPreds.push(...page);
+    if (page.length < 1000) break;
+  }
 
   const predByFixture: Record<string, Array<any>> = {};
   for (const p of existingPreds || []) {
