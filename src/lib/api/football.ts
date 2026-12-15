@@ -289,3 +289,125 @@ export async function getAllTodayFixtures(): Promise<FootballFixture[]> {
     (a, b) => a.fixture.timestamp - b.fixture.timestamp
   );
 }
+
+// ==========================================
+// Enrichment endpoints — lineups & injuries
+// Used by src/lib/enrichment/api-football.ts under a strict
+// daily request budget (free plan = 100 req/day, resets 00:00 UTC).
+// ==========================================
+
+/** Confirmed lineup player entry (API-Football `lineups[].startXI[]`). */
+export interface ApiFootballLineupPlayer {
+  player: { id: number; name: string; photo?: string };
+  pos?: string | null; // "G" | "D" | "M" | "F"
+  grid?: string | null; // "1:1" .. formation grid position
+  number?: number | null;
+}
+
+/** Confirmed lineup for one side of a fixture. */
+export interface ApiFootballLineup {
+  team: { id: number; name: string };
+  formation: string | null; // e.g. "4-3-3"
+  startXI: ApiFootballLineupPlayer[];
+  substitutes: ApiFootballLineupPlayer[];
+}
+
+/** Fixture detail — FootballFixture plus the optional `lineups` block. */
+export interface ApiFootballFixtureDetail extends FootballFixture {
+  lineups?: ApiFootballLineup[];
+}
+
+/** Injury/suspension record from /injuries. */
+export interface ApiFootballInjuryItem {
+  player: {
+    id: number;
+    name: string;
+    photo?: string;
+    /** e.g. "Missing Fixture", "Questionable", "Suspended" */
+    type?: string | null;
+    /** free-text reason, e.g. "Knee Injury", "Red Card" */
+    reason?: string | null;
+  };
+  team: { id: number; name: string; logo?: string };
+  fixture: { id: number; date: string; timestamp?: number };
+  league: { id: number; name: string; season?: number };
+  update?: string;
+}
+
+function isFreePlanError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return msg.includes("Free plans do not have access");
+}
+
+/**
+ * Get ALL fixtures in a date range (YYYY-MM-DD, UTC) across every league —
+ * a single request. Caller filters to tracked league ids client-side.
+ * Intentionally does NOT pass `season`: date-scoped lookups don't need it
+ * and omitting it avoids free-plan season restrictions.
+ */
+export async function getFixturesInRange(
+  from: string,
+  to: string
+): Promise<FootballFixture[]> {
+  try {
+    const result = await apiFootballFetch(
+      `/fixtures?from=${from}&to=${to}`
+    ) as { response: FootballFixture[] };
+    return result.response || [];
+  } catch (error) {
+    if (isFreePlanError(error)) return [];
+    throw error;
+  }
+}
+
+/**
+ * Get a single fixture by API-Football id. The response includes the
+ * `lineups` block once official XIs are published (~1h before kickoff).
+ * Costs 1 request — callers must budget for it.
+ */
+export async function getFixtureById(
+  fixtureId: number
+): Promise<ApiFootballFixtureDetail | null> {
+  try {
+    const result = await apiFootballFetch(
+      `/fixtures?id=${fixtureId}`
+    ) as { response: ApiFootballFixtureDetail[] };
+    return result.response?.[0] ?? null;
+  } catch (error) {
+    if (isFreePlanError(error)) return null;
+    throw error;
+  }
+}
+
+/**
+ * Get injury/suspension records for one league.
+ * Tries the current season first; on a free-plan season restriction
+ * retries without `season` (API-Football then returns the active season).
+ * Returns [] on free-plan denial — injuries are best-effort enrichment.
+ */
+export async function getLeagueInjuries(
+  leagueId: number,
+  season?: number
+): Promise<ApiFootballInjuryItem[]> {
+  const currentSeason = season || new Date().getFullYear();
+
+  const fetchWith = async (seasonParam?: number) => {
+    const qs = seasonParam ? `&season=${seasonParam}` : "";
+    const result = await apiFootballFetch(
+      `/injuries?league=${leagueId}${qs}`
+    ) as { response: ApiFootballInjuryItem[] };
+    return result.response || [];
+  };
+
+  try {
+    return await fetchWith(currentSeason);
+  } catch (error) {
+    if (!isFreePlanError(error)) throw error;
+    try {
+      return await fetchWith(); // retry without season
+    } catch (retryError) {
+      if (isFreePlanError(retryError)) return [];
+      throw retryError;
+    }
+  }
+}

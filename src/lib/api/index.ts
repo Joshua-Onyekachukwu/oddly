@@ -53,6 +53,17 @@ export {
   getHeadToHead,
   getLiveFixtures,
   getAllTodayFixtures,
+  getFixturesInRange,
+  getFixtureById,
+  getLeagueInjuries,
   LEAGUE_IDS,
 } from "./football";
-export type { FootballFixture, TeamStanding, TeamForm } from "./football";
+export type {
+  FootballFixture,
+  TeamStanding,
+  TeamForm,
+  ApiFootballFixtureDetail,
+  ApiFootballLineup,
+  ApiFootballLineupPlayer,
+  ApiFootballInjuryItem,
+} from "./football";

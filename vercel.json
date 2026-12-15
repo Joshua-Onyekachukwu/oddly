@@ -39,6 +39,10 @@
     {
       "path": "/api/v1/cron/validate",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/v1/cron/enrich",
+      "schedule": "20 * * * *"
     }
   ]
 }
